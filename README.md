@@ -14,6 +14,10 @@ An independent, open-source Le Mans car and circuit explorer. Take apart 18 car 
 
 [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/OliverPerrin/SartheAtlas/issues/new/choose) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
+## Background
+
+I love F1 and WEC, so I decided to make a full WEC site, based on similar things people had done for F1. I had agents do all the 3D modelling, as I was using it as a benchmark for how well models were improving and which could help me most with my other work. The [Rust additions](docs/RUST-PERFORMANCE.md) were my idea: I told the models what needed doing to make it faster.
+
 ## Run locally
 
 Requires Node.js 24 or newer.
