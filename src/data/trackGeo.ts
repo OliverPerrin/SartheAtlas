@@ -23,34 +23,9 @@ export type ElevationSample = {
   elevation: number | null;
   accuracy?: number | string | null;
 };
-export type TerrainGrid = {
-  bbox: [number, number, number, number];
-  columns: number;
-  rows: number;
-  values: (number | null)[];
-  source?: string;
-  [key: string]: unknown;
-};
-export type BuildingFeature = {
-  type: "Feature";
-  id?: string | number;
-  geometry:
-    | { type: "Polygon"; coordinates: number[][][] }
-    | { type: "MultiPolygon"; coordinates: number[][][][] };
-  properties: {
-    id?: string | number;
-    name?: string | null;
-    type?: string;
-    height?: number | null;
-    heightSource?: string | null;
-    source?: string;
-    [key: string]: unknown;
-  };
-};
 export type CircuitContext = {
   schemaVersion: number;
   fetchedAt?: string;
-  bbox?: [number, number, number, number];
   origin?: [number, number];
   elevation?: {
     source: string;
@@ -63,9 +38,6 @@ export type CircuitContext = {
     trackSamples?: (number | null | ElevationSample)[];
     [key: string]: unknown;
   };
-  terrainGrid?: TerrainGrid;
-  buildings?: { type: "FeatureCollection"; features: BuildingFeature[] };
-  layers?: { buildings?: string; roads?: string; landuse?: string };
   [key: string]: unknown;
 };
 
@@ -173,51 +145,6 @@ export function profileElevationAt(
   if (!validElevation(a.elevation) || !validElevation(b.elevation)) return null;
   return a.elevation + (b.elevation - a.elevation) * u;
 }
-export function terrainElevationAt(
-  track: TrackGeo,
-  x: number,
-  z: number,
-): number | null {
-  const grid = track.context?.terrainGrid;
-  if (
-    !grid ||
-    grid.columns < 2 ||
-    grid.rows < 2 ||
-    grid.values.length !== grid.columns * grid.rows
-  )
-    return null;
-  const [lng, lat] = unprojectXZ(track, x, z),
-    [west, south, east, north] = grid.bbox;
-  if (
-    lng < west ||
-    lng > east ||
-    lat < south ||
-    lat > north ||
-    east <= west ||
-    north <= south
-  )
-    return null;
-  const gx = ((lng - west) / (east - west)) * (grid.columns - 1),
-    gy = ((north - lat) / (north - south)) * (grid.rows - 1);
-  const ix = Math.min(grid.columns - 2, Math.floor(gx)),
-    iy = Math.min(grid.rows - 2, Math.floor(gy));
-  const u = gx - ix,
-    v = gy - iy;
-  const values = [
-    grid.values[iy * grid.columns + ix],
-    grid.values[iy * grid.columns + ix + 1],
-    grid.values[(iy + 1) * grid.columns + ix],
-    grid.values[(iy + 1) * grid.columns + ix + 1],
-  ];
-  if (!values.every(validElevation)) return null;
-  return (
-    values[0]! * (1 - u) * (1 - v) +
-    values[1]! * u * (1 - v) +
-    values[2]! * (1 - u) * v +
-    values[3]! * u * v
-  );
-}
-
 export function buildTrack(
   features: Feature[],
   context?: CircuitContext,
@@ -274,7 +201,7 @@ export function buildTrack(
     context,
     contextStatus: !context
       ? "unavailable"
-      : known.length === points.length && !!context.terrainGrid
+      : known.length === points.length
         ? "ready"
         : "partial",
     cum,
@@ -387,7 +314,7 @@ export function pointAt(
 export type TrackLoadOptions = { context?: boolean };
 type TrackSource = { features: Feature[] };
 
-// A small outline powers cards and maps without downloading/parsing terrain.
+// A small outline powers cards and maps without the height profile.
 // Both request paths share geometry, so navigating to the full circuit upgrades once.
 export function createTrackLoader(
   request: typeof fetch = fetch,
@@ -431,41 +358,6 @@ export function createTrackLoader(
   };
 }
 export const loadTrack = createTrackLoader();
-
-const layerCache = new Map<
-  string,
-  Promise<NonNullable<CircuitContext["buildings"]>>
->();
-// Only the driving study opts into parsing the complete building layer.
-// The geographic map can hand these URLs directly to its own worker.
-export async function loadTrackContextLayers(
-  track: TrackGeo,
-): Promise<TrackGeo> {
-  if (track.context?.buildings) return track;
-  const source = track.context?.layers?.buildings;
-  if (!source) return track;
-  const url = /^https?:/.test(source)
-    ? source
-    : `${import.meta.env.BASE_URL}${source.replace(/^\//, "")}`;
-  let request = layerCache.get(url);
-  if (!request) {
-    request = fetch(url)
-      .then(async (response) => {
-        if (!response.ok) throw Error(`Building layer HTTP ${response.status}`);
-        const data = await response.json();
-        if (data.type !== "FeatureCollection" || !Array.isArray(data.features))
-          throw Error("Building layer is invalid");
-        return data as NonNullable<CircuitContext["buildings"]>;
-      })
-      .catch((error) => {
-        layerCache.delete(url);
-        throw error;
-      });
-    layerCache.set(url, request);
-  }
-  const buildings = await request;
-  return { ...track, context: { ...track.context!, buildings } };
-}
 
 export function useTrack({ context = true }: TrackLoadOptions = {}) {
   const [track, setTrack] = useState<TrackGeo | null>(null);

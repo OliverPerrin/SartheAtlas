@@ -20,10 +20,20 @@
 .drone.ready .drone-map {
   opacity: 1;
 }
-.drone-map .maplibregl-canvas {
-  outline: none;
+.drone-map canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-/* Colour grade over the map: each hour has its own light. */
+.drone-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font: 500 var(--t-sm) / 1 var(--wide);
+  color: var(--muted);
+}
 .drone-grade,
 .drone-hud {
   z-index: 2;
@@ -36,42 +46,6 @@
     radial-gradient(120% 80% at 50% 110%, transparent 40%, rgba(0, 0, 0, 0.5)),
     linear-gradient(180deg, rgba(6, 6, 7, 0.2), transparent 30%, transparent 72%, rgba(6, 6, 7, 0.85));
 }
-.drone-grade::before,
-.drone-grade::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transition: opacity 1.6s var(--ease);
-}
-/* Warm side: afternoon gold, deepening to sunset orange. */
-.drone-grade::before {
-  background: linear-gradient(200deg, rgba(255, 170, 70, 0.22), transparent 55%);
-  mix-blend-mode: soft-light;
-}
-.drone.day .drone-grade::before {
-  opacity: 1;
-}
-.drone.dusk .drone-grade::before {
-  opacity: 1;
-  background: linear-gradient(180deg, rgba(255, 120, 50, 0.4), rgba(150, 60, 90, 0.18) 55%, transparent);
-}
-/* Cold side: night blue, thinning to dawn rose. */
-.drone-grade::after {
-  background:
-    radial-gradient(60% 50% at 50% 62%, rgba(255, 150, 60, 0.12), transparent 70%),
-    linear-gradient(180deg, transparent 8%, rgba(70, 100, 215, 0.42) 30%, rgba(38, 62, 160, 0.42));
-  mix-blend-mode: multiply;
-}
-.drone.night .drone-grade::after {
-  opacity: 1;
-}
-.drone.dawn .drone-grade::after {
-  opacity: 0.8;
-  background: linear-gradient(180deg, rgba(255, 170, 190, 0.45), rgba(110, 140, 220, 0.3) 55%, rgba(90, 120, 200, 0.15));
-  mix-blend-mode: soft-light;
-}
-
 /* HUD */
 .drone-hud {
   position: absolute;

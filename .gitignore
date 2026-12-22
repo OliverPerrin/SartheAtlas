@@ -28,3 +28,4 @@ dist-ssr
 .vercel
 artifacts/
 tools/**/target/
+tools/circuit-twin/cache/

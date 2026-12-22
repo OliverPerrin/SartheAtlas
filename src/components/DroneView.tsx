@@ -1,31 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import * as maplibregl from "maplibre-gl";
-import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
-import type { GeoJSONSource, Map as GeoMap } from "maplibre-gl";
 import { classInfo, classOrder } from "../data/cars.ts";
 import type { ClassName } from "../data/cars.ts";
 import { sections } from "../data/track.ts";
-import { pointAt, useTrack } from "../data/trackGeo.ts";
+import { useTrack } from "../data/trackGeo.ts";
 import type { TrackGeo } from "../data/trackGeo.ts";
-import { usePhase } from "../data/racePhase.ts";
-import { createDroneCars } from "../three/droneCars.ts";
+import { loadTwin } from "../data/twin.ts";
+import { onRaceHour, usePhase } from "../data/racePhase.ts";
+import { createLapFlight } from "../three/lapFlight.ts";
+import type { LapFlight } from "../three/lapFlight.ts";
 import { DayStrip } from "./DayClock.tsx";
-import SkyLayer from "./SkyLayer.tsx";
-import {
-  createDroneRig,
-  droneCast,
-  droneLit,
-  groundWidth,
-  lightDroneMap,
-} from "./droneRig.ts";
+import { createDroneRig } from "./droneRig.ts";
 import { useFonts } from "./useFonts.ts";
-import "maplibre-gl/dist/maplibre-gl.css";
 import "./DroneView.css";
-
-maplibregl.setWorkerUrl(mapWorkerUrl);
-
-const PHOTO =
-  "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=HR.ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&FORMAT=image/jpeg&TILEMATRIXSET=PM&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}";
 
 // The other classes start behind the Hypercar, so nothing is ever overtaken
 // through another car on the same line.
@@ -41,7 +27,8 @@ const clock = (seconds: number) => {
 
 function Drone({ track }: { track: TrackGeo }) {
   const host = useRef<HTMLDivElement>(null);
-  const map = useRef<GeoMap | null>(null);
+  const flight = useRef<LapFlight | null>(null);
+  const wakeUp = useRef(() => {});
   const rig = useMemo(() => createDroneRig(track, GAP), [track]);
   const fontsReady = useFonts();
   const hud = {
@@ -53,227 +40,53 @@ function Drone({ track }: { track: TrackGeo }) {
   };
   const [follow, setFollow] = useState<ClassName>("Hypercar");
   const followRef = useRef(follow);
-  const [ready, setReady] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const phase = usePhase();
-  const phaseRef = useRef(phase);
-  useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
   useEffect(() => {
     followRef.current = follow;
     // A change of car is a cut, not a pan across the circuit.
     rig.cut();
+    wakeUp.current();
   }, [follow, rig]);
 
-  // Build the map once.
+  // The scanned circuit and the cars, on a canvas of their own.
   useEffect(() => {
-    if (!host.current) return;
-    const start = rig.opening(START);
-    let m: GeoMap;
-    try {
-      m = new maplibregl.Map({
-        container: host.current,
-        interactive: false,
-        attributionControl: false,
-        center: start.center,
-        zoom: 18.5,
-        pitch: 76,
-        bearing: start.bearing,
-        maxPitch: 82,
-        fadeDuration: 0,
-        pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
-        style: {
-          version: 8,
-          sources: {
-            photo: {
-              type: "raster",
-              tiles: [PHOTO],
-              tileSize: 256,
-              maxzoom: 19,
-            },
-          },
-          layers: [
-            {
-              id: "background",
-              type: "background",
-              paint: { "background-color": "#0b0d0c" },
-            },
-            {
-              id: "photo",
-              type: "raster",
-              source: "photo",
-              paint: {
-                "raster-fade-duration": 0,
-                "raster-brightness-max-transition": { duration: 1400, delay: 0 },
-                "raster-saturation-transition": { duration: 1400, delay: 0 },
-                "raster-contrast-transition": { duration: 1400, delay: 0 },
-              },
-            },
-          ],
-        },
-      });
-    } catch {
-      return;
-    }
-    map.current = m;
-    // "style.load" rather than "load": the lap can start while imagery streams in.
-    m.on("style.load", () => {
-      const ring = [...track.lngLat, track.lngLat[0]];
-      m.addSource("route", {
-        type: "geojson",
-        data: {
-          type: "Feature",
-          properties: {},
-          geometry: { type: "LineString", coordinates: ring },
-        },
-      });
-      m.addSource("trail", {
-        type: "geojson",
-        lineMetrics: true,
-        data: {
-          type: "Feature",
-          properties: {},
-          geometry: { type: "LineString", coordinates: ring.slice(0, 2) },
-        },
-      });
-      // After dark the circuit is lit: a soft ribbon about a road wide, so
-      // the asphalt stays readable between the cars' own lamps.
-      m.addLayer({
-        id: "route-glow",
-        type: "line",
-        source: "route",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-color": "#ffc98f",
-          "line-width": groundWidth(26) as never,
-          "line-blur": groundWidth(18) as never,
-          "line-opacity": 0,
-          "line-opacity-transition": { duration: 1400, delay: 0 },
-        },
-      });
-      m.addLayer({
-        id: "trail-glow",
-        type: "line",
-        source: "trail",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-width": 16,
-          "line-blur": 10,
-          "line-gradient": [
-            "interpolate",
-            ["linear"],
-            ["line-progress"],
-            0,
-            "rgba(255,30,60,0)",
-            1,
-            "rgba(255,30,60,0.75)",
-          ],
-        },
-      });
-      m.addLayer({
-        id: "trail",
-        type: "line",
-        source: "trail",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-width": 3.5,
-          "line-gradient": [
-            "interpolate",
-            ["linear"],
-            ["line-progress"],
-            0,
-            "rgba(255,255,255,0)",
-            1,
-            "rgba(255,240,240,0.95)",
-          ],
-        },
-      });
-      // Pools of light along the circuit, switched on after dark.
-      const posts = [];
-      const spacing = 55 / track.length;
-      for (let f = 0; f < 1; f += spacing) {
-        const p = pointAt(track, f);
-        posts.push({
-          type: "Feature" as const,
-          properties: {},
-          geometry: {
-            type: "Point" as const,
-            coordinates: [p.longitude, p.latitude],
-          },
+    const box = host.current;
+    if (!box || !fontsReady) return;
+    let live = true;
+    let made: LapFlight | null = null;
+    let observer: ResizeObserver | null = null;
+    loadTwin()
+      .then((data) => {
+        if (!live) return;
+        const canvas = document.createElement("canvas");
+        const light = matchMedia("(max-width: 820px), (pointer: coarse)").matches;
+        made = createLapFlight(canvas, track, data, light, () => wakeUp.current());
+        box.append(canvas);
+        observer = new ResizeObserver(() => {
+          made!.resize(Math.max(1, box.clientWidth), Math.max(1, box.clientHeight));
+          wakeUp.current();
         });
-      }
-      m.addSource("posts", {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: posts },
-      });
-      m.addLayer(
-        {
-          id: "posts",
-          type: "circle",
-          source: "posts",
-          paint: {
-            "circle-pitch-alignment": "map",
-            "circle-color": "#ffb066",
-            "circle-blur": 1,
-            "circle-opacity": 0,
-            "circle-opacity-transition": { duration: 1400, delay: 0 },
-            "circle-radius": [
-              "interpolate",
-              ["exponential", 2],
-              ["zoom"],
-              15, 6,
-              17, 24,
-              19, 96,
-            ],
-          },
-        },
-        "trail-glow",
-      );
-      setReady(true);
-    });
-    const observer = new ResizeObserver(() => m.resize());
-    observer.observe(host.current);
+        observer.observe(box);
+        flight.current = made;
+        return made.ready.then(() => {
+          if (live) setStatus("ready");
+        });
+      })
+      .catch(() => live && setStatus("failed"));
     return () => {
-      observer.disconnect();
-      m.remove();
-      map.current = null;
+      live = false;
+      observer?.disconnect();
+      flight.current = null;
+      made?.dispose();
+      box.replaceChildren();
     };
-  }, [track, rig]);
-
-  // The 3D cars join once the map and the livery fonts are ready.
-  useEffect(() => {
-    const m = map.current;
-    if (!ready || !m || !fontsReady) return;
-    const layer = createDroneCars(
-      droneCast(),
-      rig.states,
-      () => phaseRef.current,
-      rig.origin,
-      rig.scale,
-    );
-    m.addLayer(layer);
-    m.triggerRepaint();
-    return () => {
-      if (m.getLayer(layer.id)) m.removeLayer(layer.id);
-      else layer.dispose();
-    };
-  }, [ready, fontsReady, rig]);
-
-  // Lighting follows the shared time of day.
-  useEffect(() => {
-    const m = map.current;
-    if (!ready || !m) return;
-    lightDroneMap(m, "photo", phase);
-    const lit = droneLit(phase);
-    m.setPaintProperty("posts", "circle-opacity", lit * 0.42);
-    m.setPaintProperty("route-glow", "line-opacity", lit * 0.2);
-    m.triggerRepaint();
-  }, [phase, ready]);
+  }, [track, fontsReady]);
 
   // The drone: smoothed chase camera plus HUD, only while on screen.
   useEffect(() => {
-    const m = map.current;
-    if (!ready || !m || !host.current) return;
+    const box = host.current;
+    if (!box) return;
     let frame = 0,
       previous = 0,
       lastHud = 0,
@@ -285,9 +98,10 @@ function Drone({ track }: { track: TrackGeo }) {
       const dt = previous ? Math.min(0.05, (now - previous) / 1000) : 0;
       previous = now;
       // One second of lap per second of screen time.
-      t += dt;
+      if (!still) t += dt;
       const car = rig.place(t, followRef.current);
-      rig.chase(m, car, dt, host.current!.clientHeight);
+      const made = flight.current;
+      const more = made?.draw(car, rig.standing(car, made.roadAt), rig.shot(car, still ? 0 : dt, box.clientHeight), dt || 0.016);
       if (now - lastHud > 90) {
         lastHud = now;
         const sector =
@@ -303,48 +117,54 @@ function Drone({ track }: { track: TrackGeo }) {
           hud.km.current.textContent = ((car.fraction * track.length) / 1000).toFixed(2);
         if (hud.lap.current) hud.lap.current.textContent = clock(car.elapsed);
         hud.bar.current?.style.setProperty("--f", car.fraction.toFixed(4));
-        (m.getSource("trail") as GeoJSONSource | undefined)?.setData({
-          type: "Feature",
-          properties: {},
-          geometry: { type: "LineString", coordinates: rig.trail(car) },
-        });
       }
-      if (visible && !document.hidden && !still) frame = requestAnimationFrame(step);
+      if (visible && !document.hidden && (!still || more)) frame = requestAnimationFrame(step);
     };
     const wake = () => {
       cancelAnimationFrame(frame);
       frame = 0;
       previous = 0;
-      if (still) step(performance.now());
-      else if (visible && !document.hidden) frame = requestAnimationFrame(step);
+      if (visible && !document.hidden) frame = requestAnimationFrame(step);
     };
+    // Something arrived: a flight under way shows it with its next frame.
+    wakeUp.current = () => {
+      if (!frame) wake();
+    };
+    const stop = onRaceHour(() => wakeUp.current());
     // Development only: jump the lap to a fraction, for checking corners.
     if (import.meta.env.DEV)
       Object.assign(window, {
         __droneSeek: (fraction: number) => {
           t = rig.timeAt(followRef.current, fraction);
           rig.cut();
+          wakeUp.current();
         },
       });
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       wake();
     });
-    observer.observe(host.current);
+    observer.observe(box);
     document.addEventListener("visibilitychange", wake);
     return () => {
       cancelAnimationFrame(frame);
+      stop();
+      wakeUp.current = () => {};
       observer.disconnect();
       document.removeEventListener("visibilitychange", wake);
     };
     // HUD refs are stable; the rig changes with the track.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, rig, track]);
+  }, [rig, track]);
 
   return (
-    <div className={`drone ${phase}${ready ? " ready" : ""}`}>
-      {ready && <SkyLayer map={map} />}
+    <div className={`drone ${phase}${status === "ready" ? " ready" : ""}`}>
       <div className="drone-map" ref={host} />
+      {status !== "ready" && (
+        <p className="drone-wait" role="status">
+          {status === "failed" ? "The circuit could not load." : "Loading the circuit…"}
+        </p>
+      )}
       <div className="drone-grade" aria-hidden="true" />
       <div className="drone-hud">
         <div className="seg drone-follow" role="group" aria-label="Car to follow">
@@ -397,8 +217,8 @@ function Drone({ track }: { track: TrackGeo }) {
           <em />
         </div>
         <p className="drone-credit">
-          Aerial imagery © IGN BD ORTHO. Track © OpenStreetMap contributors.
-          The lap, the driving line and the cars are modelled, not telemetry.
+          Ground, trees and buildings © IGN LiDAR HD, BD ORTHO, BD TOPO. Track © OpenStreetMap
+          contributors. The lap, the driving line and the cars are modelled, not telemetry.
         </p>
       </div>
     </div>

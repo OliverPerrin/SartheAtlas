@@ -15,7 +15,7 @@ import type { SpeedModel } from "../data/lapModel.ts";
 import { unprojectXZ } from "../data/trackGeo.ts";
 import type { TrackGeo } from "../data/trackGeo.ts";
 import type { Phase } from "../data/racePhase.ts";
-import type { DroneCarState } from "../three/droneCars.ts";
+import type { DroneCarState } from "../three/lightCars.ts";
 
 /**
  * The drone shared by the home page lap and the circuit atlas: where the three
@@ -57,17 +57,6 @@ export function lightDroneMap(m: GeoMap, layer: string, phase: Phase) {
   m.setPaintProperty(layer, "raster-hue-rotate", look.hue);
 }
 
-/** A width in metres on the ground, as a zoom expression in pixels. */
-export const groundWidth = (metres: number) => [
-  "interpolate",
-  ["exponential", 2],
-  ["zoom"],
-  12,
-  (metres * 2 ** 12) / 52400,
-  21,
-  (metres * 2 ** 21) / 52400,
-];
-
 const smooth = (x: number) => x * x * (3 - 2 * x);
 const deg = (radians: number) => (radians * 180) / Math.PI;
 
@@ -87,6 +76,9 @@ export type DroneFrame = {
   latitude: number;
   heading: number;
 };
+
+/** A camera over the lap: the point it looks at, metres from the track origin, and from where. */
+export type Shot = { x: number; z: number; bearing: number; zoom: number; pitch: number; distance: number };
 
 export function createDroneRig(
   track: TrackGeo,
@@ -108,8 +100,7 @@ export function createDroneRig(
     latitude: 0,
     heading: 0,
   }));
-  const origin: [number, number] = [0, 0];
-  let scale = 2;
+  const fractions = classOrder.map(() => 0);
   // Camera memory: eased zoom and bearing, and a slow clock for the drift.
   let zoom: number | null = null,
     bearing = 0,
@@ -123,10 +114,7 @@ export function createDroneRig(
 
   return {
     models,
-    states: () => states,
     points: () => points,
-    origin: () => origin,
-    scale: () => scale,
     /** The race time at which a class reaches a lap fraction. */
     timeAt(cls: ClassName, fraction: number) {
       return timeAtFraction(models[cls], fraction) - gaps[cls];
@@ -143,13 +131,12 @@ export function createDroneRig(
       const model = models[followed];
       const fraction = fractionAtTime(model, t + gaps[followed], track.length);
       const car = lineAt(track, fraction);
-      origin[0] = car.longitude;
-      origin[1] = car.latitude;
       classOrder.forEach((cls, i) => {
         const f =
           cls === followed
             ? fraction
             : fractionAtTime(models[cls], t + gaps[cls], track.length);
+        fractions[i] = f;
         const point = cls === followed ? car : lineAt(track, f);
         const state = states[i];
         state.x = point.x - car.x;
@@ -177,21 +164,38 @@ export function createDroneRig(
         heading: car.heading,
       };
     },
+    /**
+     * The cars of the last `place`, on their ground: metres from the track
+     * origin, at the height and slope `roadAt` gives for the lap.
+     */
+    standing(frame: DroneFrame, roadAt: (fraction: number) => number): DroneCarState[] {
+      return classOrder.map((_, i) => {
+        const f = fractions[i],
+          step = 10 / track.length;
+        return {
+          ...states[i],
+          x: frame.x + states[i].x,
+          z: frame.z + states[i].z,
+          y: roadAt(f) + 0.03,
+          pitch: Math.atan2(roadAt(f + step) - roadAt(f - step), 20),
+        };
+      });
+    },
     /** Forget the camera's momentum, e.g. when the chase starts or jumps. */
     cut() {
       zoom = null;
       drift = 0;
     },
     /**
-     * Fly the chase camera for one frame. `dt` is real seconds, so the camera
+     * Move the chase camera on by one frame. `dt` is real seconds, so the camera
      * eases the same whatever the playback speed. A helicopter shot: tighter
      * in the slow corners, pulled back and flatter where the ground goes by
      * fastest, but never so close that a hairpin looks like a crawl.
      * `low` puts the car that far below the middle, as a part of the height.
      */
-    chase(m: GeoMap, frame: DroneFrame, dt: number, height: number, low = 0.13) {
+    shot(frame: DroneFrame, dt: number, height: number, low = 0.13): Shot {
       const pace = smooth(Math.min(1, Math.max(0, (frame.kmh - 80) / 250)));
-      const goalZoom = 18.9 - pace * 0.65;
+      const goalZoom = 19.25 - pace * 0.55;
       // Look where the line goes over the next second or so.
       const goal = aheadBearing(
         frame.fraction,
@@ -204,12 +208,9 @@ export function createDroneRig(
       drift += dt;
       zoom += (goalZoom - zoom) * Math.min(1, dt * 0.8);
       bearing += (((goal - bearing + 540) % 360) - 180) * Math.min(1, dt * 1.8);
-      // Cars are drawn a little over scale, more so from further away, so
-      // they stay readable from the air.
-      scale = 1.45 + (19.25 - zoom) * 0.7;
       const view = bearing + Math.sin(drift / 11) * 12;
       // Low enough for the sky, and what hangs in it, to be in the picture.
-      const tilt = 75.5 + pace * 3 + Math.sin(drift / 13) * 1.5;
+      const tilt = 74 + pace * 2.5 + Math.sin(drift / 13) * 1.5;
       // Frame the car in the lower part of the picture by aiming the camera
       // at the road ahead of it. (Map padding would do this too, but the sky
       // is drawn from the unpadded centre and leaves a blank band.)
@@ -218,34 +219,19 @@ export function createDroneRig(
       const lead =
         (height * low * metresPerPixel) / Math.cos((tilt * Math.PI) / 180);
       const rad = (view * Math.PI) / 180;
-      m.jumpTo({
-        center: unprojectXZ(
-          track,
-          frame.x + Math.sin(rad) * lead,
-          frame.z - Math.cos(rad) * lead,
-        ),
+      return {
+        x: frame.x + Math.sin(rad) * lead,
+        z: frame.z - Math.cos(rad) * lead,
         bearing: view,
         zoom: zoom + Math.sin(drift / 9) * 0.1,
         pitch: tilt,
-      });
-    },
-    /** The last stretch of line the followed car covered, for its trail. */
-    trail(frame: DroneFrame, metres = 80, steps = 24) {
-      const tail = frame.fraction - metres / track.length;
-      const coordinates: [number, number][] = [];
-      for (let i = 0; i <= steps; i++) {
-        const p = lineAt(track, tail + ((frame.fraction - tail) * i) / steps);
-        coordinates.push([p.longitude, p.latitude]);
-      }
-      return coordinates;
-    },
-    /** Where the camera should open, before the first frame. */
-    opening(fraction: number) {
-      const p = lineAt(track, fraction);
-      return {
-        center: [p.longitude, p.latitude] as [number, number],
-        bearing: aheadBearing(fraction, 70),
+        distance: 1.5 * height * metresPerPixel,
       };
+    },
+    /** The same shot, taken by a map. */
+    chase(m: GeoMap, frame: DroneFrame, dt: number, height: number, low?: number) {
+      const { x, z, bearing, zoom, pitch } = this.shot(frame, dt, height, low);
+      m.jumpTo({ center: unprojectXZ(track, x, z), bearing, zoom, pitch });
     },
   };
 }
