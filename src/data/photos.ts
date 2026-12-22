@@ -2,7 +2,6 @@
 // license and source page; the files in public/photos are resized and
 // recompressed copies (2200 px and 1100 px wide), with no other changes.
 
-
 export type Photo = {
   id: string;
   alt: string;
@@ -21,7 +20,7 @@ export type Photo = {
 const base = import.meta.env.BASE_URL;
 
 export const photoSrc = (photo: Photo, size: 1100 | 2200 = 2200) =>
-  `${base}photos/${photo.id}-${size}.jpg`;
+  `${base}photos/${photo.id}-${size}.avif`;
 
 export const photoSrcSet = (photo: Photo) =>
   `${photoSrc(photo, 1100)} 1100w, ${photoSrc(photo, 2200)} 2200w`;
@@ -42,28 +41,6 @@ function photo(
 }
 
 export const photos = {
-  goldenHour: photo("cadillac-golden-hour", BY2, {
-    alt: "A red Cadillac V-Series.R prototype kicks up dust in low golden sunlight.",
-    caption: "Cadillac V-Series.R #31",
-    place: "Petit Le Mans, Road Atlanta · 2023",
-    author: "Osajus Photography",
-    source: commons(
-      "Whelen_Engineering_Racing%27s_Cadillac_V-Series.R_during_the_2023_Petit_Le_Mans.jpg",
-    ),
-    width: 2200,
-    height: 1467,
-    focus: "62% 50%",
-  }),
-  lightTrails: photo("esses-night-trails", BYSA2, {
-    alt: "Headlight trails snake through the Esses under floodlights in the dark at Le Mans.",
-    caption: "Light trails through the Esses",
-    place: "24 Hours of Le Mans · 2014",
-    author: "Nic Redhead",
-    source: commons("Le_Mans_Esses_at_night.jpg"),
-    width: 2200,
-    height: 1457,
-    focus: "60% 58%",
-  }),
   fordChicane: photo("cadillac-ford-chicane", BYSA2, {
     alt: "A yellow Cadillac V-Series.R turns through the Ford Chicane, seen head-on.",
     caption: "Cadillac V-Series.R #3 · Ford Chicane",
@@ -137,16 +114,6 @@ export const photos = {
     width: 2200,
     height: 1467,
     focus: "35% 40%",
-  }),
-  alpine: photo("alpine-a424", BY2, {
-    alt: "The blue Alpine A424 #35 rounds a corner over yellow and blue kerbs.",
-    caption: "Alpine A424 #35",
-    place: "24 Hours of Le Mans · 2024",
-    author: "Mickael Le rouzic",
-    source: commons("2024_24_Hours_of_Le_Mans_(54094303231).jpg"),
-    width: 2200,
-    height: 1240,
-    focus: "62% 55%",
   }),
   prototypes: photo("prototypes-le-mans", BYSA2, {
     alt: "Two prototypes run nose to tail past the yellow and blue Le Mans kerbs.",
