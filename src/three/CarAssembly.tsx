@@ -28,6 +28,10 @@ export type ModelProps = {
   onHover: (id: SystemId | null) => void;
   fontsReady: boolean;
   onDetailReady?: () => void;
+  /** Told when the file with everything under the skin did not arrive. */
+  onInsideMissing?: () => void;
+  /** Counts the times the viewer has asked for a missing file again. */
+  attempt?: number;
 };
 
 type Common = Pick<ModelProps, "exploded" | "onSelect" | "onHover">;
@@ -35,7 +39,7 @@ type Common = Pick<ModelProps, "exploded" | "onSelect" | "onHover">;
 const UNDER_THE_SKIN: readonly SystemId[] = ["engine", "gearbox", "fuel", "hybrid", "cooling", "suspension"];
 
 /** Reads a model file, or hands the scene an error it can explain. */
-function read(id: string, file: "exterior" | "cabin" | "inside") {
+function read(id: string, file: "exterior" | "cabin") {
   const mesh = readCarMesh(modelUrl(id, file));
   if (!mesh) throw new ModelLoadError(`The ${file} model of ${id} could not be loaded.`);
   return mesh;
@@ -49,10 +53,10 @@ function DetailReady({ onReady, identity }: { onReady?: () => void; identity: st
 }
 
 /** Frees a model's buffers on the graphics card once it is off screen. */
-function useRelease(mesh: CarMesh) {
+function useRelease(mesh: CarMesh | null) {
   useEffect(
     () => () => {
-      for (const geometry of Object.values(mesh)) geometry.dispose();
+      for (const geometry of Object.values(mesh ?? {})) geometry.dispose();
     },
     [mesh],
   );
@@ -62,7 +66,18 @@ function useRelease(mesh: CarMesh) {
  * A car from its model files: the exterior and cabin straight away, and what
  * is under the skin once the viewer opens it up.
  */
-export function CarAssembly({ car, entry, paint, exploded, onSelect, onHover, fontsReady, onDetailReady }: ModelProps) {
+export function CarAssembly({
+  car,
+  entry,
+  paint,
+  exploded,
+  onSelect,
+  onHover,
+  fontsReady,
+  onDetailReady,
+  onInsideMissing,
+  attempt = 0,
+}: ModelProps) {
   const { shape, body } = useBody(car);
   void loadCarMesh(modelUrl(car.id, "cabin"));
   const mesh = read(car.id, "exterior");
@@ -76,6 +91,7 @@ export function CarAssembly({ car, entry, paint, exploded, onSelect, onHover, fo
     if (view.hovered && UNDER_THE_SKIN.includes(view.hovered)) void loadCarMesh(modelUrl(car.id, "inside"));
   }, [view.hovered, car.id]);
   const common = { exploded, onSelect, onHover };
+  const under = { car, attempt, onMissing: onInsideMissing };
   const labels = (system: SystemId, from?: CarMesh) => (
     <Callouts system={system} body={body} shape={shape} marks={marksOf(from)} />
   );
@@ -121,7 +137,7 @@ export function CarAssembly({ car, entry, paint, exploded, onSelect, onHover, fo
       <Part id="engine" offset={[-0.08, 0.5, 0]} layer="cabin" {...common}>
         <ModelSystem mesh={mesh} part="engine" car={car} />
         {detail.internals && (
-          <Inside car={car}>
+          <Inside {...under}>
             {(inside) => (
               <>
                 <EngineModel car={car} inside={inside} />
@@ -132,7 +148,7 @@ export function CarAssembly({ car, entry, paint, exploded, onSelect, onHover, fo
         )}
       </Part>
       {detail.internals && (
-        <Inside car={car}>
+        <Inside {...under}>
           {(inside) => (
             <>
               <Machinery car={car} inside={inside} common={common} labels={labels} />
@@ -142,19 +158,22 @@ export function CarAssembly({ car, entry, paint, exploded, onSelect, onHover, fo
         </Inside>
       )}
       {detail.wheelEnds && (
-        <Inside car={car}>
-          {(inside) =>
-            ([true, false] as const).flatMap((front) =>
-              ([1, -1] as const).map((side) => (
-                <Part key={`${front}${side}`} id="suspension" offset={[0, 0.04, side * 0.32]} layer="cabin" {...common}>
-                  <group scale={[1, 1, side]}>
-                    <ModelSystem mesh={inside} part={front ? "suspension.front" : "suspension.rear"} system="suspension" car={car} />
-                  </group>
-                  {front && side === 1 && labels("suspension", inside)}
-                </Part>
-              )),
-            )
-          }
+        <Inside {...under}>
+          {(inside) => (
+            <>
+              {([true, false] as const).flatMap((front) =>
+                ([1, -1] as const).map((side) => (
+                  <Part key={`${front}${side}`} id="suspension" offset={[0, 0.04, side * 0.32]} layer="cabin" {...common}>
+                    <group scale={[1, 1, side]}>
+                      <ModelSystem mesh={inside} part={front ? "suspension.front" : "suspension.rear"} system="suspension" car={car} />
+                    </group>
+                    {front && side === 1 && labels("suspension", inside)}
+                  </Part>
+                )),
+              )}
+              <DetailReady onReady={onDetailReady} identity={`${car.id}/suspension`} />
+            </>
+          )}
         </Inside>
       )}
       <Corners car={car} body={body} shape={shape} mesh={mesh} common={common} wheels={!view.wheelsRemoved} />
@@ -162,19 +181,32 @@ export function CarAssembly({ car, entry, paint, exploded, onSelect, onHover, fo
   );
 }
 
-/** Whatever needs the file with everything under the skin, once it is here. */
-function Inside({ car, children }: { car: Car; children: (inside: CarMesh) => ReactNode }) {
+type InsideProps = {
+  car: Car;
+  attempt: number;
+  onMissing?: () => void;
+  children: (inside: CarMesh) => ReactNode;
+};
+
+/**
+ * Whatever needs the file with everything under the skin, once it is here. The
+ * car stays up without it.
+ */
+function Inside(props: InsideProps) {
   return (
     <Suspense fallback={null}>
-      <Loaded car={car}>{children}</Loaded>
+      <Loaded {...props} />
     </Suspense>
   );
 }
 
-function Loaded({ car, children }: { car: Car; children: (inside: CarMesh) => ReactNode }) {
-  const inside = read(car.id, "inside");
+function Loaded({ car, attempt, onMissing, children }: InsideProps) {
+  const inside = readCarMesh(modelUrl(car.id, "inside"));
   useRelease(inside);
-  return children(inside);
+  useEffect(() => {
+    if (!inside) onMissing?.();
+  }, [inside, attempt, onMissing]);
+  return inside && children(inside);
 }
 
 function Machinery({

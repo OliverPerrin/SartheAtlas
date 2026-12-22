@@ -29,7 +29,9 @@ export function ModelMaterial({
   const pattern = useMemo(() => patternFor(look), [look]);
   const clear = look.opacity !== undefined;
   const seeThrough = ghost || clear;
-  const lit = hovered ? "#6f9bff" : selected && clear ? "#3d7bff" : look.emissive;
+  // Glass takes the selection's tint with the paint around it (ModelledCar).
+  const tinted = selected && clear && !look.glow;
+  const lit = hovered ? "#6f9bff" : tinted ? "#3d7bff" : look.emissive;
   return (
     <meshPhysicalMaterial
       key={`${name}${rule ? "-rule" : ""}${map ? "-map" : ""}`}
@@ -48,7 +50,7 @@ export function ModelMaterial({
       envMapIntensity={(dim ?? 1) * (look.env ?? 1)}
       emissiveMap={!rule && map && look.emissive ? map : null}
       emissive={lit ?? "#000000"}
-      emissiveIntensity={hovered ? 0.05 : look.glow ? look.glow[view.night ? 1 : 0] : 0}
+      emissiveIntensity={hovered ? 0.05 : tinted ? 0.12 : look.glow ? look.glow[view.night ? 1 : 0] : 0}
       transparent={seeThrough}
       opacity={ghost ? 0.1 : rule && clear ? 0.8 : (look.opacity ?? 1)}
       depthWrite={!seeThrough}
