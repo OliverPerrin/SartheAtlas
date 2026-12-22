@@ -2,7 +2,8 @@
 
 `src/data/bodyOutlines.ts` holds coarse side and plan outlines of the
 creator-hosted exterior references, used by `src/three/bodyFit.ts` to bend each
-procedural study toward its reference. Only 41 heights and widths per car are
+car's dimensional skeleton (which places the internals, and drives the small
+cars on the circuit) toward its reference. Only 41 heights and widths per car are
 stored; no mesh, texture or image data is kept.
 
 Refreshing them is a manual, network-dependent process (it is not part of the

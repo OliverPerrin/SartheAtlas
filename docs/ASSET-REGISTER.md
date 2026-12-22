@@ -4,7 +4,7 @@ Reviewed 2026-09-30. The site is not yet an exact-2026 replica collection.
 
 ## Current implementation
 
-- Original procedural 3D prototype / GT educational assemblies. No claim of exact manufacturer bodywork, part dimensions, homologation or complete bills of materials.
+- Original models of all 18 cars, inside and out, written as Python in `tools/blender` and built to `public/models`. The hosted exteriors below were the main visual reference for their outlines and details, viewed as screenshots alongside published dimensions and race photographs; no mesh, texture or picture was taken from them. No claim of exact manufacturer bodywork, part dimensions, homologation or complete bills of materials.
 - Eighteen creator-hosted Sketchfab exterior references, linked and attributed in `src/data/references.ts`, with a public metadata snapshot in `src/data/modelMetadata.ts`. These are embeds only. The Ferrari reference is Project 212’s freely viewable public preview; its paid source files have not been acquired. An earlier Ferrari community upload was rejected after visual inspection showed broken duplicate cars. No mesh extraction, game ripping or local redistribution.
 - Reference years / variant caveats accompany every embed. Earlier GT3 bodywork cannot establish a 2026 LMGT3 Evo or its race livery.
 - Original team-inspired colour studies. No exact sponsor decals are claimed.
@@ -12,7 +12,7 @@ Reviewed 2026-09-30. The site is not yet an exact-2026 replica collection.
 
 ## Default detailed view
 
-The homepage, catalog previews and initial car explorer use detailed creator-hosted exteriors. The local procedural chassis remains a separate engineering cutaway. A reference retains its own finish, race number and livery, rather than pretending to reproduce the selected 2026 entry.
+The homepage, catalog previews and car explorer open on the project's own models. The creator-hosted exteriors are a second, labelled view in the explorer (`view=hosted`). A reference retains its own finish, race number and livery, rather than pretending to reproduce the selected 2026 entry.
 
 Model-bound repairs use only documented public Viewer API controls: physical material factors, exposure/filter adjustments, stable camera framing and visibility/orientation fixes. The M4 source contains mirrored and detached assemblies; the viewer hides a verified list of those nodes and corrects the imported up axis. No source mesh or texture archive is extracted.
 

@@ -2,10 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Rotate3d } from "lucide-react";
 import { carById, cars, classInfo, classOrder } from "../data/cars.ts";
 import type { Car } from "../data/cars.ts";
-import { entries } from "../data/entries.ts";
+import { entries, featuredEntries as featured } from "../data/entries.ts";
 import { linkProps } from "../router.ts";
-import { exteriorReferences } from "../data/references.ts";
-import CarPreview from "../components/CarPreview.tsx";
 import StudyImage from "../components/StudyImage.tsx";
 import { useScrollProgress } from "../motion.ts";
 import {
@@ -21,11 +19,8 @@ import Atmosphere from "../components/Atmosphere.tsx";
 import { phaseIcon } from "../components/phaseIcon.ts";
 import "./Home.css";
 
-const FeaturedExterior = lazy(
-  () => import("../components/FeaturedExterior.tsx"),
-);
+const FeaturedCar = lazy(() => import("../components/FeaturedCar.tsx"));
 const DroneView = lazy(() => import("../components/DroneView.tsx"));
-const featured = ["50", "7", "12", "15", "93", "009", "22", "91"];
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const powertrain = (car: Car) =>
@@ -356,7 +351,6 @@ export default function Home() {
   const [activeModel, setActiveModel] = useState<string | null>(null);
   const entry = entries.find((e) => e.number === featured[i])!;
   const car = carById(entry.carId)!;
-  const reference = exteriorReferences[car.id];
   const phase = usePhase();
   const heroRef = useScrollProgress<HTMLElement>("exit");
   const droneSlot = useRef<HTMLDivElement>(null);
@@ -380,7 +374,7 @@ export default function Home() {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const live = activeModel === reference.id;
+  const live = activeModel === entry.number;
   const heroPhoto = phasePhotos[phase];
   // Photographs load the first time their light is chosen, then stay mounted
   // so switching back is instant.
@@ -495,8 +489,8 @@ export default function Home() {
         <header className="block-head">
           <h2 id="studio-title">Turn a car around</h2>
           <p className="block-lead">
-            Eight cars from the entry list as detailed 3D exteriors. Start the
-            viewer, then drag to see it from any side.
+            Eight cars from the entry list, modelled for this site. Start the
+            viewer, then drag to see one from any side.
           </p>
         </header>
         <div className="studio-stage">
@@ -506,28 +500,32 @@ export default function Home() {
             aria-label={`${car.make} ${car.name} exterior`}
           >
             <div className="hero-frame">
-              <CarPreview
-                key={car.id}
-                car={car}
-                className="hero-poster"
-                sizes="(max-width: 900px) 100vw, 1200px"
-              />
+              <picture key={entry.number} className="hero-poster">
+                <source
+                  media="(max-width: 900px)"
+                  srcSet={`${import.meta.env.BASE_URL}studies/entry-${entry.number}.avif`}
+                />
+                <img
+                  src={`${import.meta.env.BASE_URL}studies/wide-${entry.number}.avif`}
+                  width={1920}
+                  height={840}
+                  alt={`${car.make} ${car.name}, number ${entry.number}`}
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
               {live ? (
                 <Suspense
                   fallback={
                     <div className="hero-model-loading">Loading the 3D model…</div>
                   }
                 >
-                  <FeaturedExterior
-                    key={reference.id}
-                    reference={reference}
-                    title={`${car.make} ${car.name} detailed exterior`}
-                  />
+                  <FeaturedCar key={entry.number} car={car} entry={entry} />
                 </Suspense>
               ) : (
                 <button
                   className="btn primary hero-load-model"
-                  onClick={() => setActiveModel(reference.id)}
+                  onClick={() => setActiveModel(entry.number)}
                 >
                   <Rotate3d size={18} />
                   Start 3D viewer
@@ -558,22 +556,11 @@ export default function Home() {
                 <dd>{powertrain(car)}</dd>
               </div>
               <div>
-                <dt>3D model by</dt>
-                <dd>
-                  <a
-                    href={
-                      reference.sourceUrl ??
-                      `https://sketchfab.com/models/${reference.id}`
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {reference.author}
-                  </a>
-                </dd>
+                <dt>Team</dt>
+                <dd>{entry.team}</dd>
               </div>
             </dl>
-            <a className="btn secondary" {...linkProps("car", { car: car.id })}>
+            <a className="btn secondary" {...linkProps("car", { car: car.id, entry: entry.number })}>
               Open in the explorer
             </a>
           </div>
@@ -612,8 +599,8 @@ export default function Home() {
         <header className="block-head">
           <h2 id="eng-title">Then take it apart</h2>
           <p className="block-lead">
-            Every car design has an engineering study you can open up: remove
-            the bodywork, separate the assemblies and read what each part does.
+            Every one of them opens up: remove the bodywork, separate the
+            assemblies and read what each part does.
           </p>
         </header>
         <div className="eng-grid">
@@ -621,7 +608,16 @@ export default function Home() {
             className="eng-feature"
             {...linkProps("car", { car: "ferrari", entry: "50", x: "1" })}
           >
-            <CarPreview car={carById("ferrari")!} sizes="(max-width: 900px) 100vw, 820px" />
+            <span className="eng-still">
+              <img
+                src={`${import.meta.env.BASE_URL}studies/open-ferrari.avif`}
+                width={1640}
+                height={760}
+                alt="Ferrari 499P with its bodywork off: carbon tub, V6, gearbox and suspension"
+                loading="lazy"
+                decoding="async"
+              />
+            </span>
             <div className="eng-feature-copy">
               <h3>Inside the Ferrari 499P</h3>
               <p>

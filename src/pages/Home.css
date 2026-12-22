@@ -443,17 +443,15 @@ html[data-phase="dawn"] .hero-frame {
   --rim: rgba(255, 150, 190, 0.6);
 }
 .hero-poster {
-  position: absolute !important;
+  position: absolute;
   inset: 0;
-  height: 100%;
   background: #0b0b0d;
 }
-/* Posters come on their makers' own backdrops; a soft-edged spotlight lets
-   any of them sit on the dark stage. */
 .hero-poster img {
-  object-fit: cover !important;
-  -webkit-mask-image: radial-gradient(ellipse 62% 70% at 50% 50%, #000 52%, transparent 100%);
-  mask-image: radial-gradient(ellipse 62% 70% at 50% 50%, #000 52%, transparent 100%);
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
   transition: filter 1.4s var(--ease);
 }
 html[data-phase="night"] .hero-stage:not(.viewing) .hero-poster img {
@@ -465,7 +463,7 @@ html[data-phase="dusk"] .hero-stage:not(.viewing) .hero-poster img {
 .hero-stage.viewing .hero-poster {
   visibility: hidden;
 }
-.hero-frame > div:not(.car-preview) {
+.hero-frame > div {
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -594,13 +592,17 @@ html[data-phase="dusk"] .hero-stage:not(.viewing) .hero-poster img {
   color: var(--text);
   text-decoration: none;
 }
-.eng-feature > .car-preview {
+.eng-still {
+  position: relative;
   min-height: clamp(220px, 24vw, 380px);
-  height: 100%;
-  background: #0b0b0d;
+  background: #17171a;
   overflow: hidden;
 }
-.eng-feature > .car-preview img {
+.eng-still img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 .eng-feature:hover h3 {

@@ -46,15 +46,16 @@ export default function About() {
           </a>
         </article>
         <article>
-          <h2>Detailed exteriors, separate cutaways</h2>
+          <h2>Our own models, with references beside them</h2>
           <p>
-            The default view uses detailed creator-hosted exterior models, with
-            each model’s original materials and finish. Its year, variant and
-            uploader remain labelled; a model can depict an earlier car or a
-            related track variant.
+            Every car opens as a model made for this site, inside and out, in
+            the colours of the entry you pick. A detailed exterior by another
+            maker, hosted on Sketchfab, is one click away for comparison. Its
+            year, variant and uploader remain labelled; it can depict an
+            earlier car or a related track variant.
           </p>
           <p>
-            The engineering cutaway contains detailed cockpit controls,
+            Opened up, our models contain detailed cockpit controls,
             hydraulic and electrical routing, engine and transmission hardware,
             cooling circuits and wheel-end assemblies. Manufacturer sources
             establish the architecture; component positions and dimensions are

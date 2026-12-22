@@ -136,11 +136,8 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   const startStudio: StudioMode = isStudioMode(params.get("view"))
     ? (params.get("view") as StudioMode)
     : "cutaway";
-  const defaultExterior =
-    Boolean(ref) &&
-    params.get("view") !== "study" &&
-    startStudio === "cutaway" &&
-    startExploded <= 0;
+  // The site's own model opens first; the hosted reference is asked for by name.
+  const startHosted = Boolean(ref) && params.get("view") === "hosted";
   const [studio, setStudio] = useState<StudioMode>(startStudio);
   const [clock] = useState(() => {
     const created = createBuildClock(startStudio === "build" ? 0 : 1);
@@ -166,8 +163,8 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   const [preset, setPreset] = useState<Preset>("three");
   const [nonce, setNonce] = useState(0);
   const [paint, setPaint] = useState<PaintMode>("livery");
-  const [tab, setTab] = useState<Tab>(defaultExterior ? "car" : "part");
-  const [exterior, setExterior] = useState(defaultExterior);
+  const [tab, setTab] = useState<Tab>(startHosted ? "car" : "part");
+  const [exterior, setExterior] = useState(startHosted);
   const [showArtistFilm, setShowArtistFilm] = useState(false);
   const showingFilm = exterior && Boolean(ref?.film) && showArtistFilm;
   const [query, setQuery] = useState("");
@@ -203,7 +200,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
     if (e) setExterior(false);
     navigate(
       "car",
-      { car: c.id, entry: e?.number, view: e ? "study" : undefined },
+      { car: c.id, entry: e?.number, view: exterior && !e ? "hosted" : undefined },
       true,
     );
   };
@@ -217,7 +214,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
       {
         car: car.id,
         entry: params.get("entry") ?? undefined,
-        view: detailed ? undefined : "study",
+        view: detailed ? "hosted" : undefined,
       },
       true,
     );
@@ -228,7 +225,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
     if (studio === "cutaway" && isStudioMode(urlView) && urlView !== "cutaway")
       navigate(
         "car",
-        { car: car.id, entry: params.get("entry") ?? undefined, view: "study" },
+        { car: car.id, entry: params.get("entry") ?? undefined },
         true,
       );
   }, [studio, urlView, car.id, params]);
@@ -256,7 +253,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
       {
         car: car.id,
         entry: params.get("entry") ?? undefined,
-        view: mode === "cutaway" ? "study" : mode,
+        view: mode === "cutaway" ? undefined : mode,
       },
       true,
     );
@@ -266,7 +263,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
     setSelected(id);
     setTab("part");
     setExterior(false);
-    if (internal.includes(id) && exploded < 0.3) setXray(true);
+    if (internal.includes(id) && exploded < 0.3 && !bodyRemoved) setXray(true);
     if (id === "body") {
       setXray(false);
       setBodyRemoved(false);
@@ -478,8 +475,8 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 {exterior
                   ? showingFilm
                     ? "Artist studio film of the 2026 race car"
-                    : "Detailed exterior in the model's own livery"
-                  : "Engineering study"}
+                    : "Hosted reference in the model's own livery"
+                  : "Sarthe Atlas model"}
               </span>
               <h1>
                 {car.make} <strong>{car.name}</strong>
@@ -501,18 +498,18 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 aria-label="Model presentation"
               >
                 <button
-                  className={exterior ? "on" : ""}
-                  aria-pressed={exterior}
-                  onClick={() => switchViewer(true)}
-                >
-                  <Eye size={14} /> Detailed exterior
-                </button>
-                <button
                   className={!exterior ? "on" : ""}
                   aria-pressed={!exterior}
                   onClick={() => switchViewer(false)}
                 >
-                  <Box size={14} /> Engineering cutaway
+                  <Box size={14} /> Sarthe Atlas model
+                </button>
+                <button
+                  className={exterior ? "on" : ""}
+                  aria-pressed={exterior}
+                  onClick={() => switchViewer(true)}
+                >
+                  <Eye size={14} /> Sketchfab reference
                 </button>
               </div>
             )}
@@ -581,7 +578,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 <ExteriorViewer
                   key={ref.id}
                   id={ref.id}
-                  title={`${car.make} ${car.name} detailed exterior model`}
+                  title={`${car.make} ${car.name} reference exterior on Sketchfab`}
                   poster={ref.poster}
                   materialOverrides={materialRecipeFor(ref.id)}
                   {...exteriorTuning[ref.id]}
@@ -608,7 +605,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
             <Suspense
               fallback={
                 <div className="study-loading">
-                  Preparing the engineering view…
+                  Preparing the 3D view…
                 </div>
               }
             >
@@ -938,9 +935,11 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 </button>
               </div>
               <p className="viewer-provenance">
-                Procedural study with approximate geometry. Use the exterior
-                reference where available to compare the real silhouette;
-                creator models may show earlier bodywork.
+                Modelled by hand to published dimensions, by eye from the
+                credited exterior and photographs, not from team drawings.
+                Bodywork is close to the real car; what is under it follows
+                the published layout, with parts that teams keep private filled
+                in from common practice.
               </p>
               <ul className="shortcuts">
                 <li>

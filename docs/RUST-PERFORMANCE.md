@@ -26,20 +26,6 @@ Parity checks against the former Three.js renderer verify all positions, normals
 
 Native browser checks confirmed prepared buildings and sourced terrain render together on desktop and at a 390-pixel viewport without overflow. A missing/invalid asset gives a clear unavailable-building status while terrain and the study remain usable. The loader refuses invalid checksums, malformed indices, inconsistent counts/bounds and coordinate/datum mismatch.
 
-## Car geometry construction
-
-`Body.patch` now delegates to a build-local projection cache. Duplicate subdivision points reuse their position and normal evaluations. The output retains the previous non-indexed triangle order, mirrored winding and every Float32 component. The cache is discarded after each build; it retains no model or renderer.
-
-Measured on Apple M5 / Node 26.7 with 40 warmed repeats and five separate cold processes:
-
-| Model | Warm p50 before → after | Warm p95 before → after | Cold p50 before → after |
-| --- | ---: | ---: | ---: |
-| Ferrari | 12.82 → 5.55 ms | 26.21 → 8.78 ms | 24.13 → 14.82 ms |
-| Porsche | 17.98 → 7.19 ms | 25.39 → 10.18 ms | 28.42 → 18.72 ms |
-| BMW M4 | 17.35 → 6.50 ms | 25.53 → 9.88 ms | 28.34 → 18.28 ms |
-
-These measurements cover fresh body/profile and all glazing construction, excluding module/process startup, React, GPU and network time. Rust/WASM would add delivery and integration costs here; eliminating repeated work in JavaScript already gives a measured 2.3–2.7× improvement in the warmed construction benchmark. All 18 cars have bit-exact parity tests, including curved lenses, shell UVs and geometry isolation between builds.
-
 ## Reproduce and refresh
 
 Normal development, tests and deployment use the checked-in prepared assets and require Node 24 or newer. Rust is required only for rebuilding/verifying those assets. CI uses Rust 1.99.0 with the locked crate dependencies; a dedicated job verifies formatting, Rust tests and byte-for-byte reproducibility.
@@ -48,7 +34,6 @@ Normal development, tests and deployment use the checked-in prepared assets and 
 npm test
 npm run lint
 npm run build
-node scripts/benchmark-projected-patches.mjs --repeats 40 --cold-runs 5
 ```
 
 After installing Rust with [the official installer](https://rust-lang.org/tools/install/):
