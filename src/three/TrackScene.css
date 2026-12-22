@@ -42,8 +42,8 @@
 .model-pins .car-pin.close svg {
   display: none;
 }
-.model-pins .car-pin.close b {
-  translate: -50% calc(-100% - 34px);
+.model-pins .car-pin.close {
+  --gap: 34px;
 }
 .model-loading {
   position: absolute;

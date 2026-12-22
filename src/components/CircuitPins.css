@@ -90,6 +90,8 @@
    is going. */
 .car-pin {
   --cls: var(--accent);
+  /* From the car to its plate; settlePlates in cornerPins.ts uses the same. */
+  --gap: 17px;
   position: absolute;
   z-index: 2;
   width: 0;
@@ -126,18 +128,18 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   font: 700 16px/1 var(--display);
   color: #fff;
-  translate: -50% calc(-100% - 17px);
+  translate: -50% calc(-100% - var(--gap));
   transition: translate 0.2s ease-out;
 }
 /* It moves to another side of the arrow when a corner sign is in the way. */
 .car-pin[data-side="below"] b {
-  translate: -50% 17px;
+  translate: -50% var(--gap);
 }
 .car-pin[data-side="right"] b {
-  translate: 17px -50%;
+  translate: var(--gap) -50%;
 }
 .car-pin[data-side="left"] b {
-  translate: calc(-100% - 17px) -50%;
+  translate: calc(-100% - var(--gap)) -50%;
 }
 .car-pin.followed {
   z-index: 4;

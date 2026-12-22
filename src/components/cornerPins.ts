@@ -126,8 +126,6 @@ export function settlePins(
   }
 }
 
-// From the middle of a car's arrow to the near edge of its plate.
-const GAP = 17;
 const sides = ["above", "below", "right", "left"] as const;
 
 /**
@@ -140,10 +138,12 @@ export function settlePlates(plates: { element: HTMLElement; at: { x: number; y:
   for (const { element, at } of plates) {
     const followed = element.classList.contains("followed");
     const w = followed ? 40 : 32,
-      h = followed ? 28 : 22;
+      h = followed ? 28 : 22,
+      // As --gap in CircuitPins.css and TrackScene.css.
+      gap = element.classList.contains("close") ? 34 : 17;
     const box = (side: (typeof sides)[number], spare: number): Box => {
-      const across = side === "right" ? GAP + w / 2 : side === "left" ? -GAP - w / 2 : 0;
-      const down = side === "above" ? -GAP - h / 2 : side === "below" ? GAP + h / 2 : 0;
+      const across = side === "right" ? gap + w / 2 : side === "left" ? -gap - w / 2 : 0;
+      const down = side === "above" ? -gap - h / 2 : side === "below" ? gap + h / 2 : 0;
       const x = at.x + across,
         y = at.y + down;
       return [x - w / 2 - spare, y - h / 2 - spare, x + w / 2 + spare, y + h / 2 + spare];
