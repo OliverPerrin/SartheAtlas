@@ -101,7 +101,9 @@ function Drone({ track }: { track: TrackGeo }) {
       if (!still) t += dt;
       const car = rig.place(t, followRef.current);
       const made = flight.current;
-      const more = made?.draw(car, rig.standing(car, made.roadAt), rig.shot(car, still ? 0 : dt, box.clientHeight), dt || 0.016);
+      // On a phone the figures take the lower half, so the car runs above them.
+      const low = box.clientWidth <= 720 ? 0 : undefined;
+      const more = made?.draw(car, rig.standing(car, made.roadAt), rig.shot(car, still ? 0 : dt, box.clientHeight, low), dt || 0.016);
       if (now - lastHud > 90) {
         lastHud = now;
         const sector =

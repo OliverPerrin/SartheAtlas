@@ -1,100 +1,54 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode, RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Sunrise, Sunset } from "lucide-react";
 import {
   goToRaceHour,
   onRaceHour,
   phaseInfo,
   phaseOf,
-  phaseSpans,
   raceHour,
   raceHourInLeMans,
   setRaceHour,
   useRaceMinute,
 } from "../data/racePhase.ts";
-import { clockText, cssRGB, dayGradient, hourTint, sunHeight, SUNRISE, SUNSET } from "../data/sky.ts";
-import { useLeMansTime } from "../motion.ts";
+import { clockText, dayGradient, SUNRISE, SUNSET } from "../data/sky.ts";
 import { phaseIcon } from "./phaseIcon.ts";
 import "./DayClock.css";
 
-/** Where the horizon sits in the drawing, in percent from the top. */
-const HORIZON = 68;
-const rise = (height: number) =>
-  height > 0
-    ? HORIZON - (height / 65.3) * (HORIZON - 6)
-    : HORIZON - (height / 18.9) * (94 - HORIZON);
-
-const curve = (() => {
-  const points = Array.from({ length: 145 }, (_, i) => {
-    const race = i / 6;
-    return `${((race / 24) * 1000).toFixed(1)} ${rise(sunHeight(race)).toFixed(2)}`;
-  });
-  return `M${points.join("L")}`;
-})();
 const gradient = dayGradient();
+const at = (race: number) => `${((race / 24) * 100).toFixed(3)}%`;
+/** Every hour has a tick. Every fourth is named, or on a phone every sixth. */
+const hours = Array.from({ length: 25 }, (_, i) => i);
 
-/** Puts the sun (or, once it has set, the moon) at its place on the path. */
-export function placeSun(element: HTMLElement | null, race: number) {
-  if (!element) return;
-  const height = sunHeight(race);
-  element.style.setProperty("--x", `${((race / 24) * 100).toFixed(3)}%`);
-  element.style.setProperty("--y", `${rise(height).toFixed(2)}%`);
-  element.style.setProperty("--sun", cssRGB(hourTint(race)));
-  const body = height > -0.9 ? "sun" : "moon";
-  if (element.dataset.body !== body) element.dataset.body = body;
+/** Puts the needle of a line at an hour. */
+export function placeHour(element: HTMLElement | null, race: number) {
+  element?.style.setProperty("--x", at(race));
 }
 
-/** The sun's height over the circuit across the race, with the sun on it. */
-export function SunPath({
-  pathRef,
-  children,
-  className = "",
-}: {
-  pathRef: RefObject<HTMLDivElement | null>;
-  children?: ReactNode;
-  className?: string;
-}) {
-  const id = useId();
-  return (
-    <div className={`sun-path ${className}`} ref={pathRef}>
-      <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <linearGradient id={`${id}up`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="#ffe3a3" stopOpacity="0.34" />
-            <stop offset="0.68" stopColor="#ff9445" stopOpacity="0.1" />
-          </linearGradient>
-          <linearGradient id={`${id}down`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0.68" stopColor="#5a82ff" stopOpacity="0.1" />
-            <stop offset="1" stopColor="#5a82ff" stopOpacity="0.4" />
-          </linearGradient>
-          <clipPath id={`${id}a`}>
-            <rect width="1000" height={HORIZON} />
-          </clipPath>
-          <clipPath id={`${id}b`}>
-            <rect y={HORIZON} width="1000" height={100 - HORIZON} />
-          </clipPath>
-        </defs>
-        <path d={`${curve}L1000 ${HORIZON}L0 ${HORIZON}Z`} fill={`url(#${id}up)`} clipPath={`url(#${id}a)`} />
-        <path d={`${curve}L1000 ${HORIZON}L0 ${HORIZON}Z`} fill={`url(#${id}down)`} clipPath={`url(#${id}b)`} />
-        <path className="sun-path-horizon" d={`M0 ${HORIZON}H1000`} />
-        <path className="sun-path-line" d={curve} />
-      </svg>
-      <i className="sun-body" aria-hidden="true">
-        <img src={`${import.meta.env.BASE_URL}hero/moon-small.webp`} alt="" width={96} height={96} />
-      </i>
-      {children}
-    </div>
-  );
-}
-
-/** The sun follows the site's clock without re-rendering anything. */
-export function useSun() {
+/** The needle follows the site's clock without re-rendering anything. */
+function useNeedle() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const move = () => placeSun(ref.current, raceHour());
+    const move = () => placeHour(ref.current, raceHour());
     move();
     return onRaceHour(move);
   }, []);
   return ref;
+}
+
+/** "Night, hour 7 of 24": the hour being run, so the first one is 1. */
+const running = (race: number) => `${phaseInfo[phaseOf(race)].label}, hour ${Math.min(24, Math.floor(race) + 1)} of 24`;
+
+/** The 24 hours as a line in the colours of the sky, with ticks and a needle. */
+export function HourScale() {
+  return (
+    <>
+      <i className="hour-sky" style={{ background: gradient }} />
+      {hours.map((hour) => (
+        <i key={hour} className={hour % 4 ? "hour-tick" : "hour-tick long"} style={{ left: at(hour) }} />
+      ))}
+      <i className="hour-needle" />
+    </>
+  );
 }
 
 const keys: Record<string, number> = {
@@ -105,138 +59,99 @@ const keys: Record<string, number> = {
   PageUp: 2,
   PageDown: -2,
 };
-const spoken = (race: number) => {
-  const hours = Math.floor(race),
-    minutes = Math.round((race - hours) * 60);
-  return `${hours} h ${String(minutes).padStart(2, "0")}`;
-};
 
-/** The drawing itself is the control: a range input laid over the path. */
-function HourRange({ race }: { race: number }) {
-  return (
-    <input
-      type="range"
-      className="sun-range"
-      min={0}
-      max={24}
-      step={0.01}
-      value={race}
-      aria-label="Time of day"
-      aria-valuetext={`${clockText(race)}, ${phaseInfo[phaseOf(race)].label.toLowerCase()}, ${spoken(race)} into the race`}
-      onChange={(event) => setRaceHour(Number(event.target.value))}
-      onKeyDown={(event) => {
-        const step = keys[event.key];
-        if (step) setRaceHour(race + step);
-        else if (event.key === "Home") setRaceHour(0);
-        else if (event.key === "End") setRaceHour(24);
-        else return;
-        event.preventDefault();
-      }}
-    />
-  );
-}
-
-/** The path as a control: drag the sun, or pick a light by name. */
-export function DayTimeline({ ticks = 2 }: { ticks?: 2 | 4 | 6 }) {
-  const sun = useSun();
+/** The same line as a control: press or drag anywhere on it. */
+export function HourLine({ named = true }: { named?: boolean }) {
+  const line = useNeedle();
   const race = useRaceMinute();
   return (
-    <div className="day-timeline">
-      <SunPath pathRef={sun}>
-        <span className="sun-mark" style={{ left: `${(SUNSET / 24) * 100}%` }}>
-          <b>{clockText(SUNSET)}</b> <span>sunset</span>
-        </span>
-        <span className="sun-mark rise" style={{ left: `${(SUNRISE / 24) * 100}%` }}>
-          <b>{clockText(SUNRISE)}</b> <span>sunrise</span>
-        </span>
-        <HourRange race={race} />
-      </SunPath>
-      <div className="day-zones" role="group" aria-label="Jump to a light" style={{ background: gradient }}>
-        {phaseSpans.map((span, i) => {
-          const Icon = phaseIcon[span.phase];
-          const { label } = phaseInfo[span.phase];
-          const at = i === 4 ? 20 : phaseInfo[span.phase].hour;
-          return (
-            <button
-              key={i}
-              className={`zone-${span.phase}`}
-              style={{ left: `${(span.from / 24) * 100}%`, width: `${((span.to - span.from) / 24) * 100}%` }}
-              aria-pressed={race >= span.from && race < span.to}
-              aria-label={`${label}, ${clockText(at)}`}
-              title={`${label}, ${clockText(at)}`}
-              onClick={() => goToRaceHour(at)}
-            >
-              <Icon size={14} aria-hidden="true" />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </div>
-      <div className="day-ticks" aria-hidden="true">
-        {Array.from({ length: 24 / ticks + 1 }, (_, i) => (
-          <span key={i} style={{ left: `${((i * ticks) / 24) * 100}%` }}>
-            {clockText(i * ticks).slice(0, 2)}
+    <div className={`hour-line${named ? " named" : ""}`} ref={line}>
+      <HourScale />
+      <output className="hour-tip" aria-hidden="true">
+        {clockText(race)}
+      </output>
+      <input
+        type="range"
+        min={0}
+        max={24}
+        step={0.01}
+        value={race}
+        aria-label="Time of day"
+        aria-valuetext={`${clockText(race)}, ${running(race).toLowerCase()}`}
+        onChange={(event) => setRaceHour(Number(event.target.value))}
+        onKeyDown={(event) => {
+          const step = keys[event.key];
+          if (step) setRaceHour(race + step);
+          else if (event.key === "Home") setRaceHour(0);
+          else if (event.key === "End") setRaceHour(24);
+          else return;
+          event.preventDefault();
+        }}
+      />
+      {named && (
+        <div className="hour-names" aria-hidden="true">
+          {hours
+            .filter((hour) => hour % 4 === 0 || hour % 6 === 0)
+            .map((hour) => (
+              <span key={hour} data-every={hour % 4 ? "6" : hour % 6 ? "4" : "all"} style={{ left: at(hour) }}>
+                {clockText(hour).slice(0, 2)}
+              </span>
+            ))}
+          <span className="hour-sun" style={{ left: at(SUNSET) }}>
+            <Sunset size={14} strokeWidth={1.5} />
           </span>
-        ))}
-      </div>
+          <span className="hour-sun" style={{ left: at(SUNRISE) }}>
+            <Sunrise size={14} strokeWidth={1.5} />
+          </span>
+        </div>
+      )}
     </div>
   );
 }
 
-function NowButton() {
-  const time = useLeMansTime(false);
+/** The race clock across the foot of the hero. */
+export default function DayClock() {
+  const race = useRaceMinute();
   return (
-    <button className="day-now" onClick={() => goToRaceHour(raceHourInLeMans())}>
-      <i aria-hidden="true" />
-      <span>Now in Le Mans</span> <b>{time ?? "--:--"}</b>
-    </button>
+    <section className="day-clock" aria-label="Race clock">
+      <p className="day-read">
+        <strong>{clockText(race)}</strong>
+        <span>{running(race)}</span>
+      </p>
+      <HourLine />
+      <LocalTime />
+    </section>
   );
 }
 
-/** The large instrument under the hero. */
-export default function DayClock() {
-  const race = useRaceMinute();
-  const phase = phaseOf(race);
+function LocalTime() {
   return (
-    <section className="day-clock" aria-label="The light through the race">
-      <div className="day-read">
-        <strong>{clockText(race)}</strong>
-        <span>
-          <b>{phaseInfo[phase].label}</b> {spoken(race)} into the race
-        </span>
-      </div>
-      <DayTimeline />
-      <div className="day-actions">
-        <NowButton />
-      </div>
-    </section>
+    <button className="day-now" onClick={() => goToRaceHour(raceHourInLeMans())}>
+      Jump to local time
+    </button>
   );
 }
 
 /** One line of it, for pictures that take their light from the clock. */
 export function DayStrip({ className = "" }: { className?: string }) {
-  const sun = useSun();
   const race = useRaceMinute();
-  const phase = phaseOf(race);
   return (
     <div className={`day-strip ${className}`} role="group" aria-label="Time of day">
-      <SunPath pathRef={sun}>
-        <HourRange race={race} />
-      </SunPath>
       <p>
-        <b>{clockText(race)}</b> {phaseInfo[phase].label}
+        <b>{clockText(race)}</b> {phaseInfo[phaseOf(race)].label}
       </p>
+      <HourLine named={false} />
     </div>
   );
 }
 
-/** The same clock in the header: a small dial that opens the timeline. */
-export function DayDial({ className = "" }: { className?: string }) {
+/** The time in the bar; it opens the line. */
+export function DayDial() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const sun = useSun();
   const race = useRaceMinute();
   const phase = phaseOf(race);
+  const Icon = phaseIcon[phase];
   useEffect(() => {
     if (!open) return;
     const onDown = (event: PointerEvent) => {
@@ -255,14 +170,14 @@ export function DayDial({ className = "" }: { className?: string }) {
     };
   }, [open]);
   return (
-    <div className={`day-dial ${className}`} ref={root}>
+    <div className="day-dial" ref={root}>
       <button
         className="day-dial-button"
         aria-expanded={open}
         aria-label={`Time of day: ${clockText(race)}, ${phaseInfo[phase].label.toLowerCase()}`}
         onClick={() => setOpen(!open)}
       >
-        <SunPath pathRef={sun} className="mini" />
+        <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
         <b>{clockText(race)}</b>
       </button>
       {open && (
@@ -274,22 +189,17 @@ export function DayDial({ className = "" }: { className?: string }) {
   );
 }
 
-/** Clock, timeline and actions in one column, for the header and the menu. */
+/** Clock, line and link in one column, for the bar and the menu. */
 export function DayPanel() {
   const race = useRaceMinute();
-  const phase = phaseOf(race);
   return (
     <div className="day-panel">
-      <div className="day-read">
+      <p className="day-read">
         <strong>{clockText(race)}</strong>
-        <span>
-          <b>{phaseInfo[phase].label}</b> {phaseInfo[phase].line}
-        </span>
-      </div>
-      <DayTimeline ticks={4} />
-      <div className="day-actions">
-        <NowButton />
-      </div>
+        <span>{running(race)}</span>
+      </p>
+      <HourLine />
+      <LocalTime />
     </div>
   );
 }

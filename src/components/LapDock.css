@@ -11,8 +11,8 @@
   align-items: center;
   gap: 16px;
   padding: 10px 12px;
-  border-radius: 14px;
-  background: rgba(12, 13, 18, 0.86);
+  border-radius: var(--r-ctl);
+  background: var(--glass);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
@@ -76,13 +76,13 @@
   position: absolute;
   top: 0;
   translate: -50% 0;
-  font: 600 12.5px/1 var(--display);
+  font: 500 12.5px/1 var(--display);
   font-variant-numeric: tabular-nums;
   color: rgba(255, 255, 255, 0.72);
 }
 .dock-corners span.on {
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
 }
 .dock-corners span.close {
   display: none;
@@ -127,7 +127,7 @@
   bottom: calc(100% + 12px);
   translate: -50% 0;
   padding: 7px 10px;
-  border-radius: 7px;
+  border-radius: var(--r-ctl);
   background: rgba(12, 13, 18, 0.94);
   font: 500 13px/1 var(--wide);
   font-variant-numeric: tabular-nums;
@@ -137,7 +137,7 @@
 }
 .dock-tip b {
   margin-right: 5px;
-  font-weight: 700;
+  font-weight: 600;
   color: #fff;
 }
 .dock-tools {

@@ -404,6 +404,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 <li key={c.id} className={open ? "on" : ""} ref={open ? openCar : undefined}>
                   <button className="garage-car" onClick={() => go(c)} aria-current={open}>
                     <StudyImage
+                      side
                       car={open ? undefined : c.id}
                       entry={open ? entry.number : undefined}
                       alt=""
@@ -551,7 +552,8 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 onStill={setStill}
                 preset={preset}
                 presetNonce={nonce}
-                night={night}
+                // Parts on the floor are looked at under the workshop's lights.
+                night={night && studio !== "garage" && studio !== "build"}
                 fontsReady={fonts}
               />
             </Suspense>

@@ -10,8 +10,9 @@ import { useView } from "./primitives.tsx";
 import type { V3 } from "./primitives.tsx";
 import type { Shape } from "./shapes.ts";
 
-/** The accent, as in the numbered list beside the car. */
-const ACCENT = "#ff1f3d";
+/** White on ink, as in the numbered list beside the car. */
+const PAPER = "#f3f1ea";
+const INK = "#0a0a0c";
 const LABEL_PX = 21;
 const DOT_PX = 9;
 const noRaycast = () => null;
@@ -20,28 +21,25 @@ function labelTexture(index: number, text: string) {
   // Two texels to the CSS pixel: one to one on a dense screen, and an even
   // half on others, so the lettering stays crisp without mipmaps.
   const h = LABEL_PX * 2;
-  const font = "600 21px Saira, Arial, sans-serif";
+  const font = "500 21px Saira, Arial, sans-serif";
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d")!;
   ctx.font = font;
   const w = 2 * Math.ceil((ctx.measureText(text).width + h + 16) / 2);
   c.width = w;
   c.height = h;
-  ctx.fillStyle = "rgba(7, 11, 18, 0.88)";
+  ctx.fillStyle = "rgba(10, 10, 12, 0.82)";
   ctx.beginPath();
-  ctx.roundRect(0, 0, w, h, 8);
+  ctx.roundRect(0, 0, w, h, 6);
   ctx.fill();
-  ctx.fillStyle = ACCENT;
-  ctx.beginPath();
-  ctx.roundRect(6, 6, h - 12, h - 12, 6);
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = PAPER;
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-  ctx.font = "700 20px Saira, Arial, sans-serif";
+  ctx.font = font; // a canvas forgets its font with its size
+  ctx.globalAlpha = 0.62;
   ctx.fillText(String(index), h / 2, h / 2 + 2);
+  ctx.globalAlpha = 1;
   ctx.textAlign = "left";
-  ctx.font = font;
   ctx.fillText(text, h + 4, h / 2 + 2);
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -57,11 +55,11 @@ const dotTexture = (() => {
     const c = document.createElement("canvas");
     c.width = c.height = 32;
     const ctx = c.getContext("2d")!;
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = INK;
     ctx.beginPath();
     ctx.arc(16, 16, 13, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = ACCENT;
+    ctx.fillStyle = PAPER;
     ctx.beginPath();
     ctx.arc(16, 16, 9, 0, Math.PI * 2);
     ctx.fill();

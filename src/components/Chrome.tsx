@@ -87,7 +87,7 @@ export function Header({ page, onSearch }: { page: Page; onSearch: () => void })
     };
   }, [sheet, open, close]);
 
-  // The three class colours slide under whichever item is open or current.
+  // A line slides under whichever item is open or current.
   const [hovered, setHovered] = useState<Page | null>(null);
   const marked = open ?? hovered ?? page;
   useLayoutEffect(() => {
@@ -189,10 +189,10 @@ export function Header({ page, onSearch }: { page: Page; onSearch: () => void })
         <div className="header-tools" onPointerEnter={() => open && aim(null, 60)}>
           <button className="find" onClick={onSearch} aria-label="Search Sarthe Atlas" aria-keyshortcuts="/ Meta+K">
             <Search size={16} />
-            <span>Cars, teams, drivers</span>
+            <span>Search</span>
             <kbd>/</kbd>
           </button>
-          {page !== "car" && <DayDial />}
+          {(page === "circuit" || page === "car") && <DayDial />}
           <button
             className="menu-btn"
             aria-expanded={sheet}
@@ -255,7 +255,8 @@ export function Footer() {
         <span>© {new Date().getFullYear()} Sarthe Atlas, MIT licence</span>
         <span>
           Track © OpenStreetMap contributors. Geography © IGN. Exterior models
-          © their creators.
+          © their creators. The film on the home page is a render; no footage
+          was used.
         </span>
         <span className="footer-clock">
           Local time in Le Mans <b>{time ?? "--:--"}</b>

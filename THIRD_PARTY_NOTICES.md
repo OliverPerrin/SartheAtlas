@@ -57,7 +57,7 @@ CC BY-SA license.
 ## Study renders
 
 The stills in `public/studies/` are rendered from Sarthe Atlas's own car
-models by `scripts/study-renders/render.mjs`, and the engine and cockpit
+models by `tools/film/portraits.py`, and the engine and cockpit
 pictures in `public/stills/` by `tools/blender/stills.py`. They are original
 work under the project's terms, not images of the creator-hosted exterior
 models. Each entry's colours are a study based on its team, not official
@@ -70,7 +70,7 @@ own car models, on ground, trees and buildings derived from the IGN data above
 (© IGN, Open Licence 2.0) and Poly Haven textures (CC0). Lettering in them is set in Saira
 (SIL Open Font License). They show no real race footage.
 
-`public/hero/moon.webp` and `moon-small.webp` are rendered from the colour and height maps
+`public/hero/moon.webp`, the moon over the circuit, is rendered from the colour and height maps
 of the [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) by **NASA's Scientific Visualization
 Studio**, made from Lunar Reconnaissance Orbiter data. NASA material is generally not
 under copyright in the United States; NASA does not endorse this project.

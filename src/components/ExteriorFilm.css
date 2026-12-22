@@ -30,7 +30,7 @@
   border: 1px solid #ffffff33;
   padding: 15px 22px;
   background: #0b0b0de8;
-  border-radius: 5px;
+  border-radius: var(--r-ctl);
   color: #f4f1e8;
   white-space: nowrap;
   text-align: left;

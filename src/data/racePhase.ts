@@ -44,8 +44,6 @@ export function raceHourInLeMans(date = new Date()) {
   return (part("hour") + part("minute") / 60 - RACE_START + 24) % 24;
 }
 
-export const phaseInLeMans = (date = new Date()): Phase => phaseOf(raceHourInLeMans(date));
-
 const browser = typeof window !== "undefined";
 let hour = browser ? raceHourInLeMans() : 0;
 let phase: Phase = phaseOf(hour);
@@ -121,10 +119,6 @@ export function goToRaceHour(next: number) {
   };
   frame = requestAnimationFrame(tick);
 }
-
-/** By day the clock goes to whichever end of the race is nearer. */
-export const setPhase = (next: Phase) =>
-  goToRaceHour(next === "day" && hour > 12 ? 20 : phaseInfo[next].hour);
 
 /** Lets the hours run by, day into night and round again, until someone sets
  * the clock or `false` stops it. */

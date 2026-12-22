@@ -26,10 +26,10 @@
   right: var(--gutter);
   top: 96px;
   padding: 10px 14px;
-  border-radius: 8px;
+  border-radius: var(--r-ctl);
   background: #fff;
   color: #0a0a0c;
-  font: 600 14px/1 var(--wide);
+  font: 500 14px/1 var(--wide);
 }
 .film-hold:not(:focus-visible) {
   width: 1px;

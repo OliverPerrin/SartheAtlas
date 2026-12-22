@@ -40,7 +40,7 @@ test("the first home render provides its poster and activation control without s
   try {
     const { default: Home } = await server.ssrLoadModule("/src/pages/Home.tsx");
     const html = renderToStaticMarkup(createElement(Home));
-    assert.match(html, /Start 3D viewer/);
+    assert.match(html, /Turn it around/);
     assert.match(html, /fetchPriority="high"/i);
     assert.doesNotMatch(
       html,

@@ -17,7 +17,7 @@
   display: grid;
   grid-template-rows: auto 1fr auto;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: var(--r-ctl);
   background: var(--panel);
   box-shadow: 0 40px 120px rgba(0, 0, 0, 0.7);
   animation: cmdp-in 0.35s var(--ease);
@@ -28,8 +28,7 @@
   gap: 12px;
   padding: 0 14px 0 18px;
   height: 64px;
-  border-bottom: 3px solid;
-  border-image: var(--tricolor) 1;
+  border-bottom: 1px solid var(--line2);
   color: var(--muted);
 }
 .cmdp-input input {
@@ -55,17 +54,17 @@
 .cmdp-group {
   display: block;
   padding: 12px 10px 6px;
-  font: 600 13px/1 var(--wide);
+  font: 500 13px/1 var(--wide);
   color: var(--muted);
 }
 .cmdp-item {
   display: grid;
-  grid-template-columns: 56px 1fr auto;
+  grid-template-columns: 72px 1fr auto;
   align-items: center;
   gap: 14px;
   min-height: 52px;
   padding: 7px 14px 7px 8px;
-  border-radius: 10px;
+  border-radius: var(--r-ctl);
   cursor: pointer;
   color: var(--dim);
 }
@@ -76,21 +75,15 @@
   justify-self: stretch;
 }
 .cmdp-item > i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
+  width: 3px;
+  height: 18px;
   background: var(--cls, rgba(255, 255, 255, 0.28));
 }
 .cmdp-item > .study-image {
-  width: 56px;
-  border-radius: 6px;
+  width: 72px;
 }
-.cmdp-item .study-image img {
-  scale: 1.32;
-}
-.cmdp-item .plate.corner {
-  background: #fff;
-  color: #0a0a0c;
+.cmdp-item .plate.corner::before {
+  display: none;
 }
 .cmdp-item > span:not(.study-image) {
   display: grid;
@@ -98,7 +91,7 @@
   min-width: 0;
 }
 .cmdp-item strong {
-  font: 600 15.5px/1.2 var(--wide);
+  font: 500 15.5px/1.2 var(--wide);
   color: var(--text);
 }
 .cmdp-item small {

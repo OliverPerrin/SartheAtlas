@@ -157,14 +157,16 @@ export function hourTint(race: number): RGB {
   return mixRGB(from, to, clamp((height - a) / (b - a)));
 }
 
-/** A CSS gradient of the horizon's colour along the 24 hours. */
+/** A CSS gradient of the sky along the 24 hours, lifted so that midnight still shows. */
 export function dayGradient(steps = 48) {
   const stops = Array.from({ length: steps + 1 }, (_, i) => {
     const race = (i / steps) * 24;
     const { zenith, horizon, height } = skyAt(race);
-    // Between the two, weighted to the horizon when the sun is near it.
-    const c = mixRGB(zenith, horizon, height > 12 ? 0.35 : 0.72);
-    return `${cssRGB(c)} ${((i / steps) * 100).toFixed(1)}%`;
+    const c = mixRGB(zenith, horizon, height > 12 ? 0.5 : 0.8);
+    const light = Math.max(0.01, ...c),
+      least = 0.5;
+    const shown = c.map((v) => v * Math.max(1, least / light)) as RGB;
+    return `${cssRGB(shown)} ${((i / steps) * 100).toFixed(1)}%`;
   });
   return `linear-gradient(90deg, ${stops.join(", ")})`;
 }

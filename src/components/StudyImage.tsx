@@ -1,58 +1,41 @@
-import { useState } from "react";
-import { isDark, usePhase } from "../data/racePhase.ts";
+import { faceOf } from "../data/entries.ts";
 import "./StudyImage.css";
 
 const base = import.meta.env.BASE_URL;
 
 /**
- * A still of one of the built-in engineering studies, rendered by
- * scripts/study-renders: the same studio, camera and light for every car.
- * Car families also have a night image, lamps on, which fades in with the
- * site's time of day.
+ * A studio portrait of a car (tools/film/portraits.py): path-traced from the
+ * site's own model, on a black that runs into the page. `side` is the car in
+ * profile with nothing behind it, every one at the same scale.
  */
 export default function StudyImage({
   car,
   entry,
+  side = false,
   alt,
   className = "",
   priority = false,
 }: {
-  /** Car family id: shows the day image and, after dark, the night one. */
+  /** A design: shown by the entry that stands for it. */
   car?: string;
-  /** Race number: shows that entry's colour study. */
+  /** Race number. */
   entry?: string;
+  side?: boolean;
   alt: string;
   className?: string;
   priority?: boolean;
 }) {
-  const phase = usePhase();
-  const dark = isDark(phase) && !!car && !entry;
-  // The night image is requested the first time it is needed, then kept.
-  const [nightSeen, setNightSeen] = useState(dark);
-  if (dark && !nightSeen) setNightSeen(true);
-  const day = entry ? `entry-${entry}` : `${car}-day`;
+  const number = entry ?? faceOf[car ?? ""];
   return (
-    <span className={`study-image ${className}${dark ? " dark" : ""}`}>
+    <span className={`study-image${side ? " side" : ""} ${className}`}>
       <img
-        src={`${base}studies/${day}.avif`}
-        width={960}
-        height={600}
+        src={`${base}studies/${side ? "side" : "entry"}-${number}.avif`}
+        width={side ? 960 : 1200}
+        height={side ? 285 : 750}
         alt={alt}
         loading={priority ? "eager" : "lazy"}
         decoding="async"
       />
-      {car && !entry && nightSeen && (
-        <img
-          className="study-night"
-          src={`${base}studies/${car}-night.avif`}
-          width={960}
-          height={600}
-          alt=""
-          aria-hidden="true"
-          loading="lazy"
-          decoding="async"
-        />
-      )}
     </span>
   );
 }

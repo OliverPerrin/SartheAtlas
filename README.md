@@ -79,16 +79,16 @@ The engineering layer has car-specific architecture notes, individual component 
 
 Race-entry liveries and team-verified internals remain outstanding. The repository contains no third-party car meshes. See [the asset register](docs/ASSET-REGISTER.md) for candidate sources and the validation gate.
 
-The circuit is built from IGN's LiDAR HD scan and aerial photographs: ground, road, rails, trees and roofs are measured, walls and windows are drawn. The road follows the bare ground, so it can dip where the real one crosses a bridge, and temporary race buildings appear only if they stood on the day of the scan. The aerial mosaic's capture date is unverified; it is not live satellite imagery. The lap animation is a model, not telemetry. See [circuit data and precision](docs/CIRCUIT-DATA.md).
+The circuit is built from IGN's LiDAR HD scan and aerial photographs: ground, road, rails, trees and roofs are measured, walls and windows are drawn. The scan leaves bridge decks out, so where the lap crosses another road its surface is carried across from both sides. Temporary race buildings appear only if they stood on the day of the scan. The aerial mosaic's capture date is unverified; it is not live satellite imagery. The lap animation is a model, not telemetry. See [circuit data and precision](docs/CIRCUIT-DATA.md).
 
 ## Experience and rendering
 
-- A race film on the home page: nine shots of the site's own cars at real places on the scanned circuit, from the start to the flag, rendered in Blender (`tools/film`). It plays round and round and carries the site's clock with it; dragging the clock winds the film. The same clock lights the map, the scale model and the car stills.
+- A race film on the home page: nine shots of the site's own cars at real places on the scanned circuit, from the start to the flag, rendered in Blender (`tools/film`). It plays round and round and carries the site's clock with it; dragging the clock winds the film. The same clock lights the map, the scale model and the cars.
 - Aerial lap: a chase camera over IGN imagery follows the site's own cars drawn inside the map at real speed from the start line, with brake lights, headlight beams and a lit circuit after dark.
-- One interface system across every page: Saira and Geist, class-coloured number plates, one set of buttons and toggles, and red as the only action colour.
+- One interface system across every page: pictures and type first, plain controls, Saira and Geist, and red, blue and orange kept for the three classes.
 - All 18 cars are written as Python and built headless in Blender (`tools/blender`, `npm run models:build`): a smooth body with real openings cut through it, a cabin, and a full set of parts underneath. Each car ships as four compressed meshes, so opening a page loads the exterior and cabin (about 0.6 MB) and the rest (about 0.9 MB) arrives when the car is first opened up.
-- Consistent car stills: every car family and race entry is rendered from the built-in models in the same studio (`scripts/study-renders`), with lamps-on night versions.
-- An explicit Start 3D viewer control on the home page and for the creator-hosted exteriors; only the selected model loads.
+- Consistent car stills: every car family and race entry is path-traced from the built-in models in the same studio (`tools/film/portraits.py`), from the front, from the side and as a wide portrait.
+- No 3D model loads on the home page until someone asks to turn a car around; creator-hosted exteriors wait for a click as well.
 - Stable exterior camera framing, fullscreen, fit/reset/zoom controls and optional turntable. Local engineering views also offer day/night modes.
 - Physical lighting and verified model-bound corrections for the hosted exteriors. Standard textures load first; High detail enables HD textures and richer lighting effects.
 - Shareable catalog search, class filters, entry/model views and sorting.

@@ -164,9 +164,9 @@ export default function About() {
           <p>
             The photograph on the ground is IGN&rsquo;s aerial mosaic, with an
             unverified capture date and its dry summer verges turned a little
-            greener for June. The road follows the bare ground, so it can dip
-            where the real one crosses a bridge. The cars&rsquo; speeds are a
-            lap model, not telemetry.
+            greener for June. The scan leaves bridges out, so where the lap
+            crosses another road its surface is carried across from both sides.
+            The cars&rsquo; speeds are a lap model, not telemetry.
           </p>
           <a
             href="https://github.com/tobi/track-atlas"
@@ -199,17 +199,20 @@ export default function About() {
         <article id="light">
           <h2>The light through the 24 hours</h2>
           <p>
-            The scene on the home page is rendered from the site&rsquo;s own car
-            models, on a track, bridge and woodland made for the picture. It is a picture of
-            Le Mans, not a survey of a real corner. Each lamp and each position
-            of the sun was rendered on its own, and your browser mixes them for
-            the hour you choose.
+            The film on the home page is rendered, not filmed. Its nine shots stand at real
+            places on the circuit, from the start at 16:00 to the flag. Ground, road, trees and
+            buildings come from the scan, the cars are this site&rsquo;s own models, and the
+            stands, boards and lamps were added for the picture. Each frame is path-traced:
+            the light is worked out from the sun, the sky and the lamps.
           </p>
           <p>
-            The sun&rsquo;s height, sunset and sunrise are calculated for the
-            circuit in mid-June. The moon is part of the picture: its face is a
-            NASA map made from Lunar Reconnaissance Orbiter data, but its phase
-            and path do not belong to a particular race.
+            The cars keep to the lap model&rsquo;s line and speed, and lean, pitch and steer to
+            match. Who runs beside whom is made up.
+          </p>
+          <p>
+            The sun&rsquo;s height, sunset and sunrise are calculated for the circuit in
+            mid-June. The moon over the map is a NASA picture made from Lunar Reconnaissance
+            Orbiter data; its phase and path do not belong to a particular race.
           </p>
           <a href="https://science.nasa.gov/svs/cgi-moon-kit/" target="_blank" rel="noreferrer">
             CGI Moon Kit, NASA&rsquo;s Scientific Visualization Studio

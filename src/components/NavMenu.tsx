@@ -72,10 +72,10 @@ function FieldMenu() {
             <span>Pick a number to open that car.</span>
           </p>
         )}
-        <a className="btn small" {...linkProps("field")}>
+        <a className="text-link" {...linkProps("field")}>
           All {entries.length} entries
         </a>
-        <a className="btn small" {...linkProps("field", { view: "cars" })}>
+        <a className="text-link" {...linkProps("field", { view: "cars" })}>
           Compare the {cars.length} designs
         </a>
       </footer>
@@ -86,7 +86,7 @@ function FieldMenu() {
 function CarTile({ car }: { car: Car }) {
   return (
     <a className="menu-car" style={colour(car.category)} {...linkProps("car", { car: car.id })}>
-      <StudyImage car={car.id} alt="" />
+      <StudyImage side car={car.id} alt="" />
       <small>{car.make}</small>
       <strong>{car.name}</strong>
     </a>

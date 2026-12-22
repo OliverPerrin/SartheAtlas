@@ -34,7 +34,7 @@
   display: flex;
   align-items: center;
   height: 24px;
-  border-radius: 5px;
+  border-radius: var(--r-ctl);
   background: rgba(10, 11, 16, 0.88);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
   translate: calc(-50% + var(--sx, 0px)) calc(-50% + var(--sy, 0px));
@@ -47,15 +47,15 @@
   min-width: 24px;
   height: 24px;
   padding: 0 5px;
-  border-radius: 5px;
+  border-radius: var(--r-ctl);
   background: #fff;
   color: #0a0a0c;
-  font: 700 16px/1 var(--display);
+  font: 600 16px/1 var(--display);
   font-variant-numeric: tabular-nums;
 }
 .pin em {
   padding: 0 9px 0 8px;
-  font: 600 13px/1 var(--wide);
+  font: 500 13px/1 var(--wide);
   font-style: normal;
 }
 .pin.short em {
@@ -66,16 +66,21 @@
 }
 .pin:hover span,
 .pin:focus-visible span {
-  background: #30323d;
+  background: #333335;
 }
 .pin.on {
   z-index: 3;
 }
 .pin.on span {
-  background: var(--accent);
+  background: #fff;
+  color: #0a0a0b;
+}
+.pin.on b {
+  background: #0a0a0b;
+  color: #fff;
 }
 .pin.on i {
-  background: var(--accent);
+  background: #0a0a0b;
   box-shadow: 0 0 0 3px #fff;
 }
 .pin:focus-visible {
@@ -126,7 +131,7 @@
   border-radius: 4px;
   background: var(--cls);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-  font: 700 16px/1 var(--display);
+  font: 600 16px/1 var(--display);
   color: #fff;
   translate: -50% calc(-100% - var(--gap));
   transition: translate 0.2s ease-out;

@@ -9,7 +9,7 @@
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--r-ctl);
   background: #050607;
   color: #fff;
   cursor: zoom-in;
@@ -62,7 +62,7 @@
   bottom: 18px;
   margin: 0;
   padding: 12px 16px;
-  border-radius: 12px;
+  border-radius: var(--r-ctl);
   background: rgba(6, 7, 10, 0.66);
   color: rgba(255, 255, 255, 0.8);
   font: 500 15px/1.4 var(--wide);
