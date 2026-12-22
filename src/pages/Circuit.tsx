@@ -8,26 +8,19 @@ import {
   useRef,
   useEffect,
 } from "react";
-import { isDark, usePhase } from "../data/racePhase.ts";
-import {
-  ArrowUpRight,
-  Box,
-  Gauge,
-  Map as MapIcon,
-  Pause,
-  Play,
-  RotateCcw,
-  Video,
-  X,
-} from "lucide-react";
+import { ArrowUpRight, Box, Eye, EyeOff, Map as MapIcon, X } from "lucide-react";
 import { classOrder } from "../data/cars.ts";
 import type { ClassName } from "../data/cars.ts";
 import { circuit, cornerNotes, lapTargets, sections } from "../data/track.ts";
 import { useTrack } from "../data/trackGeo.ts";
 import type { TrackGeo } from "../data/trackGeo.ts";
+import { lapGaps } from "../data/lapGaps.ts";
+import { speedModel, timeAtFraction } from "../data/lapModel.ts";
 import { createLapStore } from "../data/lapStore.ts";
 import type { LapStore } from "../data/lapStore.ts";
 import ElevationProfile from "../components/ElevationProfile.tsx";
+import LapDock from "../components/LapDock.tsx";
+import { droneCast } from "../components/droneRig.ts";
 
 const TrackScene = lazy(() =>
   import("../three/TrackScene.tsx").then((module) => ({
@@ -37,7 +30,6 @@ const TrackScene = lazy(() =>
 const CircuitGeoMap = lazy(() => import("../components/CircuitGeoMap.tsx"));
 import type { CamMode, ColorMode } from "../three/TrackScene.tsx";
 import TrackMap, { namedCorners } from "../components/TrackMap.tsx";
-import { useCoarsePointer } from "../components/useCoarsePointer.ts";
 import "./Pages.css";
 import "./Circuit.css";
 
@@ -67,42 +59,37 @@ function LapReadout({
         <strong>{tick ? Math.round(tick.speed) : "0"}</strong>
         <span>km/h, modelled</span>
       </div>
-      <div className="hud-bar">
-        <i
-          style={{
-            width: `${(tick?.fraction ?? 0) * 100}%`,
-            background: lapTargets[follow].color,
-          }}
-        />
-      </div>
-      <dl className="hud-rows">
-        <div>
-          <dt>Lap time</dt>
-          <dd>{tick ? fmt(tick.elapsed) : "0:00.0"}</dd>
-        </div>
-        <div>
-          <dt>Full lap</dt>
-          <dd>{tick ? fmt(tick.lap) : fmt(lapTargets[follow].lap)}</dd>
-        </div>
-        <div>
-          <dt>Distance</dt>
-          <dd>
-            {tick && length
-              ? ((tick.fraction * length) / 1000).toFixed(2)
-              : "0.00"}{" "}
-            of {length ? (length / 1000).toFixed(2) : circuit.length} km
-          </dd>
-        </div>
-      </dl>
       <div
         className="hud-section"
         style={{ "--sec": section?.color } as React.CSSProperties}
       >
         {section?.name ?? "Start and finish"}
       </div>
+      <dl className="hud-rows">
+        <div>
+          <dt>Lap time</dt>
+          <dd>
+            {tick ? fmt(tick.elapsed) : "0:00.0"}
+            <small> of {tick ? fmt(tick.lap) : fmt(lapTargets[follow].lap)}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>Distance</dt>
+          <dd>
+            {tick && length
+              ? ((tick.fraction * length) / 1000).toFixed(2)
+              : "0.00"}
+            <small> of {length ? (length / 1000).toFixed(2) : circuit.length} km</small>
+          </dd>
+        </div>
+      </dl>
     </>
   );
 }
+
+const plateNumber = Object.fromEntries(
+  droneCast().map(({ car, entry }) => [car.category, entry.number]),
+) as Record<ClassName, string>;
 
 function useVisibleTick<T extends Element = HTMLDivElement>(store: LapStore) {
   const host = useRef<T>(null);
@@ -176,24 +163,35 @@ function LiveTrackMap({
   );
 }
 
-export default function Circuit() {
+export default function Circuit({ params }: { params: URLSearchParams }) {
   const { track, error } = useTrack();
-  const [geographic, setGeographic] = useState(true);
+  const [geographic, setGeographic] = useState(params.get("view") !== "3d");
   const [focusFraction, setFocusFraction] = useState<number | null>(null);
   const [mode, setMode] = useState<ColorMode>("sections");
-  // The header's time-of-day control lights this page too.
-  const night = isDark(usePhase());
   const [playing, setPlaying] = useState(
     () => !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   // Real time: one second of lap per second on screen.
   const [timeScale, setTimeScale] = useState(1);
   const [cameraReset, setCameraReset] = useState(0);
-  const [cam, setCam] = useState<CamMode>("overview");
+  const [cam, setCam] = useState<CamMode>(params.get("view") === "ride" ? "follow" : "overview");
   const [follow, setFollow] = useState<ClassName>("Hypercar");
-  const [corner, setCorner] = useState<string | null>(null);
+  const [corner, setCorner] = useState<string | null>(params.get("corner"));
   const [pitFocused, setPitFocused] = useState(false);
-  const touch = useCoarsePointer();
+  // One race clock for both views and the scrubber, so a car keeps its place
+  // when the view changes.
+  const clock = useRef(0);
+  const [seek, setSeek] = useState(0);
+  // The site menu links to a view or a corner while this page is open.
+  const [shown, setShown] = useState(params);
+  if (shown !== params) {
+    setShown(params);
+    setGeographic(params.get("view") !== "3d");
+    setCam(params.get("view") === "ride" ? "follow" : "overview");
+    setCorner(params.get("corner"));
+    setPitFocused(false);
+    setFocusFraction(null);
+  }
   const [telemetry] = useState(createLapStore);
   const sectionId = useSyncExternalStore(
     telemetry.subscribe,
@@ -210,6 +208,16 @@ export default function Circuit() {
     telemetry.publish(null);
   };
   const onTick = telemetry.publish;
+  const scrub = (fraction: number) => {
+    if (!track) return;
+    clock.current = timeAtFraction(speedModel(track, follow), fraction) - lapGaps[follow];
+    setSeek((n) => n + 1);
+  };
+  const show = (map: boolean) => {
+    setGeographic(map);
+    setPitFocused(false);
+    setCam("overview");
+  };
   const focusMap = useCallback(() => {
     setPitFocused(true);
     setCam("overview");
@@ -255,7 +263,7 @@ export default function Circuit() {
   return (
     <main className="circuit">
       <section
-        className={`circuit-stage${cam === "follow" ? " chasing" : ""}${geographic ? "" : " study"}`}
+        className={`circuit-stage${cam === "follow" ? " chasing" : ""}${geographic ? "" : " model"}`}
       >
         {error && (
           <div className="scene-error" role="alert">
@@ -286,7 +294,8 @@ export default function Circuit() {
                 visible={visible}
                 mode={mode}
                 cam={cam}
-                night={night}
+                clock={clock}
+                seek={seek}
                 cameraReset={cameraReset}
                 activeCorner={corner}
                 focusFraction={focusFraction}
@@ -302,13 +311,16 @@ export default function Circuit() {
                 track={track}
                 cameraReset={cameraReset}
                 mode={mode}
-                night={night}
+                clock={clock}
+                seek={seek}
                 playing={playing}
                 timeScale={timeScale}
                 cam={cam}
                 follow={follow}
                 activeCorner={corner}
+                focusFraction={focusFraction}
                 onCorner={pickCorner}
+                onOverview={resetView}
                 onTick={onTick}
                 visible={visible}
               />
@@ -321,144 +333,64 @@ export default function Circuit() {
             {circuit.length} km, {circuit.corners} corners, two-thirds public
             road
           </p>
-          <div className="seg small" role="group" aria-label="Circuit view">
-            <button
-              aria-pressed={geographic}
-              onClick={() => {
-                setGeographic(true);
-                setPitFocused(false);
-                setCam("overview");
-              }}
-            >
-              <MapIcon size={14} /> Aerial map
+          <div className="seg" role="group" aria-label="Circuit view">
+            <button aria-pressed={geographic} onClick={() => show(true)}>
+              <MapIcon size={15} /> Aerial map
             </button>
-            <button
-              aria-pressed={!geographic}
-              onClick={() => {
-                setGeographic(false);
-                setPitFocused(false);
-                setCam("overview");
-              }}
-            >
-              <Box size={14} /> 3D track
+            <button aria-pressed={!geographic} onClick={() => show(false)}>
+              <Box size={15} /> Scale model
             </button>
           </div>
         </div>
 
         <div className="hud" aria-live="off">
-          <div className="hud-head">
-            <span className="label">Follow a class</span>
-            <span className="label">On track</span>
-          </div>
-          <ul className="hud-class">
+          <ul className="hud-class" aria-label="Car to follow">
             {classOrder.map((c) => (
               <li
                 key={c}
                 className={follow === c ? "on" : ""}
                 style={{ "--cls": lapTargets[c].color } as React.CSSProperties}
               >
-                <button
-                  aria-pressed={follow === c}
-                  onClick={() => chooseClass(c)}
-                >
-                  <i className="dot" />
-                  {c}
+                <button aria-pressed={follow === c} onClick={() => chooseClass(c)}>
+                  <b className="plate small">{plateNumber[c]}</b>
+                  <span>{c}</span>
                 </button>
-                <input
-                  type="checkbox"
-                  className="check"
+                <button
+                  className="hud-eye"
                   aria-label={`Show the ${c} car`}
-                  checked={visible[c]}
-                  onChange={(e) =>
-                    setVisible((current) => ({
-                      ...current,
-                      [c]: e.target.checked,
-                    }))
-                  }
-                />
+                  title={visible[c] ? `Hide the ${c} car` : `Show the ${c} car`}
+                  aria-pressed={visible[c]}
+                  onClick={() => setVisible((current) => ({ ...current, [c]: !current[c] }))}
+                >
+                  {visible[c] ? <Eye size={16} /> : <EyeOff size={16} />}
+                </button>
               </li>
             ))}
           </ul>
-          <LapReadout
+          <LapReadout store={telemetry} follow={follow} length={track?.length} />
+        </div>
+
+        {track && (
+          <LapDock
+            track={track}
             store={telemetry}
             follow={follow}
-            length={track?.length}
-          />
-        </div>
-
-        <div
-          className="circuit-tools"
-          role="toolbar"
-          aria-label="Lap playback and view"
-        >
-          <button
-            className="btn small"
-            onClick={() => setPlaying(!playing)}
-            aria-label={playing ? "Pause the lap" : "Play the lap"}
-          >
-            {playing ? <Pause size={16} /> : <Play size={16} />}
-            {playing ? "Pause" : "Play"}
-          </button>
-          <div className="seg small" role="group" aria-label="Playback speed">
-            {[1, 4, 16].map((s) => (
-              <button
-                key={s}
-                aria-pressed={timeScale === s}
-                aria-label={s === 1 ? "Real time" : `${s} times real time`}
-                onClick={() => setTimeScale(s)}
-              >
-                {s}×
-              </button>
-            ))}
-          </div>
-          <button
-            className="btn small"
-            onClick={() => {
+            mode={mode}
+            onMode={setMode}
+            playing={playing}
+            onPlaying={setPlaying}
+            timeScale={timeScale}
+            onTimeScale={setTimeScale}
+            chasing={cam === "follow"}
+            onChase={(chase) => {
               setPitFocused(false);
-              setCam(cam === "follow" ? "overview" : "follow");
+              setCorner(null);
+              setCam(chase ? "follow" : "overview");
             }}
-            aria-pressed={cam === "follow"}
-          >
-            <Video size={16} />
-            Follow the car
-          </button>
-          <button
-            className="btn small"
-            onClick={() => setMode(mode === "speed" ? "sections" : "speed")}
-            aria-pressed={mode === "speed"}
-          >
-            <Gauge size={16} />
-            Colour by speed
-          </button>
-          <button
-            className="btn small icon"
-            aria-label="Reset the view"
-            title="Reset the view"
-            onClick={resetView}
-          >
-            <RotateCcw size={16} />
-          </button>
-        </div>
-
-        {mode === "speed" && (
-          <div className="speed-legend" aria-label="Speed colours">
-            <span>80</span>
-            <i />
-            <span>340 km/h</span>
-          </div>
+            corner={corner}
+            onScrub={scrub}
+          />
         )}
-
-        <p className="circuit-hint" hidden={Boolean(cornerData)}>
-          {cam === "follow"
-            ? `Following the ${follow} car. Turn off Follow the car to explore the map.`
-            : geographic
-              ? touch
-                ? "Drag to pan, drag with two fingers to tilt, tap a corner."
-                : "Drag to pan, right-drag to tilt, select a corner."
-              : touch
-                ? "Drag to orbit, pinch to zoom, tap a corner."
-                : "Drag to orbit, scroll to zoom, select a corner."}
-        </p>
         {cornerData && (
           <div
             className="corner-card"
@@ -472,10 +404,10 @@ export default function Circuit() {
             >
               <X size={16} />
             </button>
-            <span className="label">
-              Turn {cornerData.number}, {cornerData.direction}-hander
-            </span>
-            <h2>{cornerData.name}</h2>
+            <h2>
+              <b>{cornerData.number}</b> {cornerData.name}
+            </h2>
+            <span className="label">{cornerData.direction === "left" ? "Left-hander" : "Right-hander"}</span>
             {cornerData.official && cornerData.official !== cornerData.name && (
               <em>{cornerData.official}</em>
             )}
@@ -495,6 +427,7 @@ export default function Circuit() {
             onFraction={(fraction) => {
               setPitFocused(false);
               setFocusFraction(fraction);
+              scrub(fraction);
               setPlaying(false);
               setCam("overview");
               setCorner(null);

@@ -17,12 +17,9 @@
   display: grid;
   grid-template-rows: auto 1fr auto;
   overflow: hidden;
-  border-radius: var(--radius);
-  border: 1px solid var(--line2);
-  background: rgba(17, 17, 20, 0.92);
-  box-shadow:
-    0 40px 120px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.7);
   animation: cmdp-in 0.35s var(--ease);
 }
 .cmdp-input {
@@ -30,8 +27,9 @@
   align-items: center;
   gap: 12px;
   padding: 0 14px 0 18px;
-  height: 60px;
-  border-bottom: 1px solid var(--line);
+  height: 64px;
+  border-bottom: 3px solid;
+  border-image: var(--tricolor) 1;
   color: var(--muted);
 }
 .cmdp-input input {
@@ -42,7 +40,7 @@
   outline: none;
   background: none;
   color: var(--text);
-  font: 400 17px/1 var(--sans);
+  font: 500 19px/1 var(--wide);
 }
 .cmdp-input input::placeholder {
   color: var(--dim);
@@ -57,38 +55,57 @@
 .cmdp-group {
   display: block;
   padding: 12px 10px 6px;
-  font: 600 var(--t-xs) / 1 var(--wide);
-  color: var(--dim);
+  font: 600 13px/1 var(--wide);
+  color: var(--muted);
 }
 .cmdp-item {
   display: grid;
-  grid-template-columns: 8px 1fr auto;
+  grid-template-columns: 56px 1fr auto;
   align-items: center;
   gap: 14px;
-  padding: 10px 12px;
-  border-radius: var(--r-ctl);
+  min-height: 52px;
+  padding: 7px 14px 7px 8px;
+  border-radius: 10px;
   cursor: pointer;
   color: var(--dim);
 }
-.cmdp-item > i {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
+.cmdp-item > * {
+  justify-self: center;
 }
-.cmdp-item span {
+.cmdp-item > span:not(.study-image) {
+  justify-self: stretch;
+}
+.cmdp-item > i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--cls, rgba(255, 255, 255, 0.28));
+}
+.cmdp-item > .study-image {
+  width: 56px;
+  border-radius: 6px;
+}
+.cmdp-item .study-image img {
+  scale: 1.32;
+}
+.cmdp-item .plate.corner {
+  background: #fff;
+  color: #0a0a0c;
+}
+.cmdp-item > span:not(.study-image) {
   display: grid;
   gap: 3px;
   min-width: 0;
 }
 .cmdp-item strong {
-  font: 600 14.5px/1.2 var(--wide);
+  font: 600 15.5px/1.2 var(--wide);
   color: var(--text);
 }
 .cmdp-item small {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--muted);
 }
 .cmdp-item[aria-selected="true"] {

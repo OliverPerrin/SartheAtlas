@@ -9,8 +9,8 @@ import { pointAt, useTrack } from "../data/trackGeo.ts";
 import type { TrackGeo } from "../data/trackGeo.ts";
 import { usePhase } from "../data/racePhase.ts";
 import { createDroneCars } from "../three/droneCars.ts";
-import Atmosphere from "./Atmosphere.tsx";
-import PhaseSwitch from "./PhaseSwitch.tsx";
+import { DayStrip } from "./DayClock.tsx";
+import SkyLayer from "./SkyLayer.tsx";
 import {
   createDroneRig,
   droneCast,
@@ -77,9 +77,9 @@ function Drone({ track }: { track: TrackGeo }) {
         attributionControl: false,
         center: start.center,
         zoom: 18.5,
-        pitch: 72,
+        pitch: 76,
         bearing: start.bearing,
-        maxPitch: 80,
+        maxPitch: 82,
         fadeDuration: 0,
         pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
         style: {
@@ -343,9 +343,9 @@ function Drone({ track }: { track: TrackGeo }) {
 
   return (
     <div className={`drone ${phase}${ready ? " ready" : ""}`}>
+      {ready && <SkyLayer map={map} />}
       <div className="drone-map" ref={host} />
       <div className="drone-grade" aria-hidden="true" />
-      <Atmosphere phase={phase} className="drone-atmosphere" layers="sky" />
       <div className="drone-hud">
         <div className="seg drone-follow" role="group" aria-label="Car to follow">
           {classOrder.map((cls) => (
@@ -381,7 +381,7 @@ function Drone({ track }: { track: TrackGeo }) {
             </div>
           </dl>
         </div>
-        <PhaseSwitch className="drone-toggle" />
+        <DayStrip className="drone-toggle" />
         <div className="drone-bar" ref={hud.bar} aria-hidden="true">
           {sections.map((section) => (
             <i

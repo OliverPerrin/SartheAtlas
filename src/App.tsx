@@ -5,7 +5,7 @@ import type { Page } from "./router.ts";
 import Home from "./pages/Home.tsx";
 import { Footer, Header } from "./components/Chrome.tsx";
 import Intro from "./components/Intro.tsx";
-import { phasePhotos, photoSrc } from "./data/photos.ts";
+import { heroPoster } from "./components/HeroScene.tsx";
 import { phaseInLeMans } from "./data/racePhase.ts";
 import { reducedMotion } from "./motion.ts";
 import "./App.css";
@@ -21,13 +21,13 @@ function titleFor(page: Page, params: URLSearchParams) {
   const car = carById(params.get("car"));
   switch (page) {
     case "car":
-      return car ? `${car.make} ${car.name}` : "Car explorer";
+      return car ? `${car.make} ${car.name}` : "The cars";
     case "field":
       return "The 2026 field";
     case "circuit":
       return "Circuit de la Sarthe";
     case "about":
-      return "Sources & accuracy";
+      return "Sources and accuracy";
     default:
       return "The Le Mans explorer";
   }
@@ -87,10 +87,7 @@ export default function App() {
       </a>
       {loader && (
         <Intro
-          src={photoSrc(
-            phasePhotos[phaseInLeMans()],
-            innerWidth > 1100 ? 2200 : 1100,
-          )}
+          src={heroPoster(phaseInLeMans(), innerWidth < innerHeight ? "tall" : "wide")}
           onLift={endIntro}
           onDone={hideLoader}
         />
@@ -113,7 +110,7 @@ export default function App() {
               params={params}
             />
           )}
-          {page === "circuit" && <Circuit />}
+          {page === "circuit" && <Circuit params={params} />}
           {page === "about" && <About />}
         </Suspense>
       </div>

@@ -35,7 +35,7 @@ import { refreshShadows, cacheStaticShadows } from "./shadowRefresh.ts";
 type Failure = "webgl" | "model" | null;
 
 export class SceneBoundary extends Component<
-  { children: ReactNode; subject?: string },
+  { children: ReactNode; subject?: string; note?: string },
   { failed: Failure }
 > {
   state: { failed: Failure } = { failed: null };
@@ -67,8 +67,8 @@ export class SceneBoundary extends Component<
         <div className="scene-error">
           <h3>3D view unavailable</h3>
           <p>
-            Your browser could not start WebGL. The specifications and part
-            notes are still available.
+            {this.props.note ??
+              "This browser could not start WebGL. The specifications and part notes are still here."}
           </p>
         </div>
       );

@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { RefObject } from "react";
 import * as maplibregl from "maplibre-gl";
 import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { Map as GeoMap, GeoJSONSource, Marker } from "maplibre-gl";
@@ -15,15 +16,7 @@ import type {
   Polygon,
   MultiPolygon,
 } from "geojson";
-import {
-  Building2,
-  Layers,
-  Mountain,
-  Navigation,
-  RotateCcw,
-  Flag,
-  X,
-} from "lucide-react";
+import { Building2, Compass, Flag, Layers, Minus, Mountain, Plus, X } from "lucide-react";
 import { classOrder } from "../data/cars.ts";
 import type { ClassName } from "../data/cars.ts";
 import { lapTargets, sections } from "../data/track.ts";
@@ -33,19 +26,25 @@ import type { TrackGeo } from "../data/trackGeo.ts";
 import { usePhase } from "../data/racePhase.ts";
 import type { Phase } from "../data/racePhase.ts";
 import { usePitLane } from "../data/pitLane.ts";
+import { lapGaps } from "../data/lapGaps.ts";
 import type { CamMode, ColorMode, Tick } from "../three/TrackScene.tsx";
-import { namedCorners } from "./TrackMap.tsx";
-import Atmosphere from "./Atmosphere.tsx";
+import { createPins, settlePins } from "./cornerPins.ts";
+import type { Pin } from "./cornerPins.ts";
+import { speedColour } from "./speedColour.ts";
+import { frameTrack, lapFrame } from "./frameTrack.ts";
+import SkyLayer from "./SkyLayer.tsx";
 import {
   createDroneRig,
   droneCast,
+  droneLighting,
   droneLit,
-  droneSkies,
   groundWidth,
   lightDroneMap,
 } from "./droneRig.ts";
 import { useFonts } from "./useFonts.ts";
+import RailButton from "./RailButton.tsx";
 import "maplibre-gl/dist/maplibre-gl.css";
+import "./CircuitPins.css";
 import "./CircuitGeoMap.css";
 
 maplibregl.setWorkerUrl(mapWorkerUrl);
@@ -80,9 +79,12 @@ type Props = {
   visible: Record<ClassName, boolean>;
   mode: ColorMode;
   cam: CamMode;
-  night: boolean;
   cameraReset: number;
   activeCorner: string | null;
+  /** Race time of the lap, shared with the scale model and the scrubber. */
+  clock: RefObject<number>;
+  /** Changes whenever somebody moves the lap by hand. */
+  seek: number;
   focusFraction?: number | null;
   onCorner: (name: string) => void;
   onOverview: () => void;
@@ -97,10 +99,13 @@ const imageryTile = (layer: string) =>
 const PHOTO = imageryTile("HR.ORTHOIMAGERY.ORTHOPHOTOS");
 const PLAN =
   "https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&FORMAT=image/png&TILEMATRIXSET=PM&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}";
+const hourTints: Record<Phase, { colour: string; photo: number }> = {
+  day: { colour: "#0b0e12", photo: 1 },
+  dusk: { colour: "#5a2410", photo: 0.8 },
+  night: { colour: "#0c1a58", photo: 0.55 },
+  dawn: { colour: "#4a3358", photo: 0.8 },
+};
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
-// Spread the three cars around the lap at the start, as the driving study does.
-const OFFSETS: Record<ClassName, number> = { Hypercar: 70, LMP2: 35, LMGT3: 0 };
-
 function geoAt(track: TrackGeo, fraction: number): [number, number] {
   const p = pointAt(track, fraction);
   return [p.longitude, p.latitude];
@@ -112,14 +117,6 @@ function minimizeAttribution(m: GeoMap) {
     )
     ?.click();
 }
-function courseColour(kmh: number) {
-  const t = Math.max(0, Math.min(1, (kmh - 80) / 250));
-  const a = t < 0.5 ? [247, 63, 70] : [250, 201, 61];
-  const b = t < 0.5 ? [250, 201, 61] : [56, 204, 234];
-  const u = t < 0.5 ? t * 2 : (t - 0.5) * 2;
-  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * u)).join(",")})`;
-}
-
 export default function CircuitGeoMap(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<GeoMap | null>(null);
@@ -146,10 +143,11 @@ export default function CircuitGeoMap(props: Props) {
     pitInspection.current = pitFocused;
   }, [pitFocused]);
   const carMarkers = useRef<Partial<Record<ClassName, Marker>>>({});
-  const cornerMarkers = useRef<Map<string, Marker>>(new Map());
-  const clock = useRef(0);
+  const pins = useRef<Pin[]>([]);
+  const arrange = useRef<() => void>(() => {});
+  const { clock } = props;
   const rig = useMemo(
-    () => createDroneRig(props.track, OFFSETS),
+    () => createDroneRig(props.track, lapGaps),
     [props.track],
   );
   const models = rig.models;
@@ -165,19 +163,6 @@ export default function CircuitGeoMap(props: Props) {
     phaseRef.current = phase;
     drone.current = droneReady;
   }, [phase, droneReady]);
-  const bounds = useMemo(() => {
-    const coords = props.track.lngLat;
-    return new maplibregl.LngLatBounds(
-      [
-        Math.min(...coords.map((p) => p[0])),
-        Math.min(...coords.map((p) => p[1])),
-      ],
-      [
-        Math.max(...coords.map((p) => p[0])),
-        Math.max(...coords.map((p) => p[1])),
-      ],
-    );
-  }, [props.track]);
   const road = useMemo<FeatureCollection<LineString>>(() => {
     const features: FeatureCollection<LineString>["features"] = [];
     const count = props.track.points.length;
@@ -201,7 +186,7 @@ export default function CircuitGeoMap(props: Props) {
             (_, i) => props.track.lngLat[(start + i) % count],
           ),
         },
-        properties: { section: section.color, speed: courseColour(speed) },
+        properties: { section: section.color, speed: speedColour(speed) },
       });
     }
     return { type: "FeatureCollection", features };
@@ -213,19 +198,15 @@ export default function CircuitGeoMap(props: Props) {
   }, [road]);
 
   const fitCircuit = useCallback(() => {
-    const m = map.current;
-    if (!m) return;
-    const mobile = (host.current?.clientWidth ?? 1000) < 700;
-    m.fitBounds(bounds, {
-      padding: mobile
-        ? { top: 245, bottom: 245, left: 34, right: 34 }
-        : { top: 140, bottom: 95, left: 115, right: 280 },
-      pitch: tilted ? 48 : 0,
-      bearing: -14,
-      duration: 650,
-      maxZoom: 14,
+    const m = map.current,
+      box = host.current;
+    if (!m || !box) return;
+    const frame = lapFrame(box.clientWidth, box.clientHeight);
+    m.easeTo({
+      ...frameTrack(props.track, tilted ? frame : { ...frame, pitch: 0 }),
+      duration: 900,
     });
-  }, [bounds, tilted]);
+  }, [props.track, tilted]);
   const fit = useRef(fitCircuit);
   useLayoutEffect(() => {
     fit.current = fitCircuit;
@@ -242,7 +223,7 @@ export default function CircuitGeoMap(props: Props) {
       padding:
         (host.current?.clientWidth ?? 1000) < 700
           ? { top: 275, bottom: 470, left: 46, right: 46 }
-          : { top: 180, bottom: 160, left: 110, right: 310 },
+          : { top: 120, bottom: 170, left: 420, right: 310 },
       bearing: 0,
       pitch: 0,
       duration: 900,
@@ -278,7 +259,6 @@ export default function CircuitGeoMap(props: Props) {
   useEffect(() => {
     if (!host.current) return;
     let live = true;
-    const cornerRegistry = cornerMarkers.current;
     queueMicrotask(() => {
       if (live) {
         setReady(false);
@@ -294,9 +274,9 @@ export default function CircuitGeoMap(props: Props) {
         container: host.current,
         center: [0.2256, 47.9375],
         zoom: 13,
-        pitch: 48,
-        bearing: -14,
-        maxPitch: 80,
+        pitch: 46,
+        bearing: lapFrame(host.current.clientWidth, host.current.clientHeight).bearing,
+        maxPitch: 82,
         pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
         minZoom: 10,
         maxZoom: 21,
@@ -325,7 +305,10 @@ export default function CircuitGeoMap(props: Props) {
             {
               id: "background",
               type: "background",
-              paint: { "background-color": "#121b20" },
+              paint: {
+                "background-color": "#0b0e12",
+                "background-color-transition": { duration: 900, delay: 0 },
+              },
             },
             {
               id: "photography",
@@ -333,6 +316,7 @@ export default function CircuitGeoMap(props: Props) {
               source: "orthophoto",
               paint: {
                 "raster-fade-duration": 180,
+                "raster-opacity-transition": { duration: 900, delay: 0 },
                 "raster-brightness-max-transition": { duration: 900, delay: 0 },
                 "raster-saturation-transition": { duration: 900, delay: 0 },
                 "raster-contrast-transition": { duration: 900, delay: 0 },
@@ -351,29 +335,21 @@ export default function CircuitGeoMap(props: Props) {
       queueMicrotask(() => {
         if (live)
           setError(
-            "Your browser could not start the geographic map. The elevation profile and lap guide remain available.",
+            "This browser could not start WebGL, which the map needs. The lap and the elevation profile below still work.",
           );
       });
       return;
     }
     map.current = m;
     m.addControl(
-      new maplibregl.NavigationControl({ visualizePitch: true }),
-      "bottom-right",
-    );
-    m.addControl(
       new maplibregl.AttributionControl({
+        compact: false,
         customAttribution:
           '<a href="https://geoservices.ign.fr/rgealti" target="_blank">Terrain © IGN RGE ALTI</a> · <a href="https://geoservices.ign.fr/bdtopo" target="_blank">Buildings © IGN BD TOPO</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">Track © OpenStreetMap contributors</a>',
       }),
       "bottom-right",
     );
-    // Bottom controls stack upwards, so the scale sits above the attribution,
-    // clear of the hint and source caption on the left.
-    m.addControl(
-      new maplibregl.ScaleControl({ maxWidth: 120, unit: "metric" }),
-      "bottom-right",
-    );
+    m.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: "metric" }), "bottom-right");
     m.on("error", (event) => {
       if (!live) return;
       if (host.current)
@@ -426,23 +402,38 @@ export default function CircuitGeoMap(props: Props) {
       if (!live) return;
       m.addSource("route", { type: "geojson", data: currentRoad.current });
       installedRoad.current = currentRoad.current;
+      const round = { "line-join": "round", "line-cap": "round" } as const;
+      m.addLayer({
+        id: "route-glow",
+        type: "line",
+        source: "route",
+        paint: {
+          "line-color": ["get", "section"],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 12, 14, 14, 26, 17, 40],
+          "line-blur": ["interpolate", ["linear"], ["zoom"], 12, 12, 14, 22, 17, 34],
+          "line-opacity-transition": { duration: 900, delay: 0 },
+        },
+        layout: round,
+      });
       m.addLayer({
         id: "route-halo",
         type: "line",
         source: "route",
         paint: {
-          "line-color": "#071018",
-          "line-width": 5.5,
-          "line-opacity": 0.75,
+          "line-color": "#07080c",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 12, 6.5, 14, 11, 17, 15],
         },
-        layout: { "line-join": "round", "line-cap": "round" },
+        layout: round,
       });
       m.addLayer({
         id: "route",
         type: "line",
         source: "route",
-        paint: { "line-color": ["get", "section"], "line-width": 2.5 },
-        layout: { "line-join": "round", "line-cap": "round" },
+        paint: {
+          "line-color": ["get", "section"],
+          "line-width": ["interpolate", ["linear"], ["zoom"], 12, 3.4, 14, 6, 17, 7],
+        },
+        layout: round,
       });
       // The drone's own layers: the lit circuit after dark and the trail the
       // followed car leaves. Both stay invisible outside the chase.
@@ -553,37 +544,38 @@ export default function CircuitGeoMap(props: Props) {
         },
         layout: { visibility: "none" },
       });
-      const seen = new Set<string>();
-      for (const corner of props.track.corners) {
-        if (!namedCorners.includes(corner.number) || seen.has(corner.name))
-          continue;
-        seen.add(corner.name);
-        const button = document.createElement("button");
-        button.className = "geo-corner";
-        button.textContent = String(corner.number);
-        button.setAttribute("aria-label", `Explore ${corner.name}`);
-        button.title = `${corner.number} · ${corner.name}`;
-        button.addEventListener("click", () =>
-          latest.current.onCorner(corner.name),
-        );
-        const marker = new maplibregl.Marker({
-          element: button,
-          anchor: "center",
-        })
-          .setLngLat(geoAt(props.track, corner.fraction))
+      pins.current = createPins(props.track, (name) => latest.current.onCorner(name));
+      for (const pin of pins.current)
+        new maplibregl.Marker({ element: pin.element, anchor: "top-left" })
+          .setLngLat(geoAt(props.track, pin.corner.fraction))
           .addTo(m);
-        cornerMarkers.current.set(corner.name, marker);
-      }
+      arrange.current = () => {
+        const p = latest.current;
+        if (p.cam === "follow" || !host.current) return;
+        const turn = (m.getBearing() * Math.PI) / 180;
+        const lean = Math.cos((m.getPitch() * Math.PI) / 180);
+        const width = host.current.clientWidth;
+        settlePins(
+          pins.current,
+          (pin) => m.project([pin.corner.longitude, pin.corner.latitude]),
+          ({ out: [x, z] }) => [
+            x * Math.cos(turn) + z * Math.sin(turn),
+            (z * Math.cos(turn) - x * Math.sin(turn)) * lean,
+          ],
+          p.activeCorner,
+          { right: width > 1180 ? width - 300 : width - 6, names: width > 700 || m.getZoom() > 14.2 },
+        );
+      };
+      m.on("move", () => arrange.current());
+      m.on("resize", () => arrange.current());
       for (const cls of classOrder) {
         const element = document.createElement("div");
-        element.className = "geo-car";
-        element.style.setProperty("--car-color", lapTargets[cls].color);
-        element.setAttribute("aria-label", `${cls} illustrative lap marker`);
-        carMarkers.current[cls] = new maplibregl.Marker({
-          element,
-          rotationAlignment: "map",
-          pitchAlignment: "map",
-        })
+        element.className = "car-pin";
+        element.style.setProperty("--cls", lapTargets[cls].color);
+        element.setAttribute("aria-label", `${cls} car, modelled lap`);
+        element.innerHTML = '<svg viewBox="-13 -13 26 26"><path d="M0 -11L8 9L0 4.5L-8 9Z"/></svg><b></b>';
+        element.querySelector("b")!.textContent = droneCast().find((c) => c.car.category === cls)!.entry.number;
+        carMarkers.current[cls] = new maplibregl.Marker({ element, anchor: "top-left" })
           .setLngLat(geoAt(props.track, 0))
           .addTo(m);
       }
@@ -657,7 +649,7 @@ export default function CircuitGeoMap(props: Props) {
       live = false;
       observer.disconnect();
       window.clearTimeout(resizeFit);
-      cornerRegistry.clear();
+      pins.current = [];
       carMarkers.current = {};
       m.remove();
       map.current = null;
@@ -733,10 +725,8 @@ export default function CircuitGeoMap(props: Props) {
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
-    m.setPaintProperty("route", "line-color", [
-      "get",
-      props.mode === "speed" ? "speed" : "section",
-    ]);
+    for (const layer of ["route", "route-glow"])
+      m.setPaintProperty(layer, "line-color", ["get", props.mode === "speed" ? "speed" : "section"]);
   }, [ready, props.mode]);
   useEffect(() => {
     const m = map.current;
@@ -747,29 +737,33 @@ export default function CircuitGeoMap(props: Props) {
       photography ? "visible" : "none",
     );
     m.setLayoutProperty("plan", "visibility", photography ? "none" : "visible");
-    if (chasing) lightDroneMap(m, "photography", phase);
-    else {
-      m.setSky(droneSkies[phase]);
-      m.setPaintProperty(
-        "photography",
-        "raster-brightness-max",
-        props.night ? 0.52 : 1,
-      );
-      m.setPaintProperty("photography", "raster-saturation", 0);
-      m.setPaintProperty("photography", "raster-contrast", 0);
-      m.setPaintProperty("photography", "raster-hue-rotate", 0);
+    lightDroneMap(m, "photography", phase);
+    // The photograph is a little see-through, so the hour's colour tints it.
+    m.setPaintProperty("background", "background-color", hourTints[phase].colour);
+    m.setPaintProperty("photography", "raster-opacity", hourTints[phase].photo);
+    if (!chasing) {
+      // From high up the photograph is the ground the lap is drawn on, so it
+      // steps back; closer in it comes up to full strength.
+      const look = droneLighting[phase];
+      const near = (far: number, close: number) =>
+        ["interpolate", ["linear"], ["zoom"], 13.8, far, 16.2, close] as never;
+      m.setPaintProperty("photography", "raster-brightness-max", near(look.brightness * 0.8, look.brightness));
+      m.setPaintProperty("photography", "raster-saturation", near(look.saturation - 0.25, look.saturation));
     }
     // In the chase the mapped centreline steps back: the cars drive their own
     // line, and a coloured stripe down the middle reads as a road marking.
-    m.setPaintProperty("route", "line-opacity", chasing ? 0.3 : 1);
-    m.setPaintProperty("route-halo", "line-opacity", chasing ? 0 : 0.75);
+    const line = (full: number) =>
+      (chasing ? 0.3 * full : ["interpolate", ["linear"], ["zoom"], 16, full, 18, 0.45 * full]) as never;
+    m.setPaintProperty("route", "line-opacity", line(1));
+    m.setPaintProperty("route-halo", "line-opacity", chasing ? 0 : line(0.8));
+    m.setPaintProperty("route-glow", "line-opacity", chasing ? 0 : line(0.3 + 0.35 * droneLit(phase)));
     m.setPaintProperty(
       "chase-glow",
       "line-opacity",
       chasing ? droneLit(phase) * 0.2 : 0,
     );
     m.triggerRepaint();
-  }, [photography, ready, props.night, chasing, phase]);
+  }, [photography, ready, chasing, phase]);
   // The drone flies over the flat photograph, as on the home page: the 3D cars
   // are placed at ground level, which terrain relief would lift away from.
   useEffect(() => {
@@ -793,7 +787,7 @@ export default function CircuitGeoMap(props: Props) {
   }, [ready, chasing, rig]);
   useEffect(() => {
     rig.cut();
-  }, [rig, props.follow]);
+  }, [rig, props.follow, props.seek]);
   // The 3D cars load only when the chase is first asked for.
   useEffect(() => {
     const m = map.current;
@@ -835,7 +829,7 @@ export default function CircuitGeoMap(props: Props) {
       "visibility",
       buildingsVisible ? "visible" : "none",
     );
-    const targetPitch = tilted ? 48 : 0;
+    const targetPitch = tilted ? 46 : 0;
     if (
       latest.current.cam !== "follow" &&
       Math.abs(m.getPitch() - targetPitch) > 0.05
@@ -847,8 +841,7 @@ export default function CircuitGeoMap(props: Props) {
   }, [props.cameraReset, ready]);
   useEffect(() => {
     if (!ready || !map.current) return;
-    for (const [name, marker] of cornerMarkers.current)
-      marker.getElement().classList.toggle("on", name === props.activeCorner);
+    arrange.current();
     const corner = props.track.corners.find(
       (corner) => corner.name === props.activeCorner,
     );
@@ -889,7 +882,8 @@ export default function CircuitGeoMap(props: Props) {
       if (chase || due) {
         const car = rig.place(clock.current, p.follow, p.visible);
         if (chase && map.current && host.current) {
-          rig.chase(map.current, car, dt, host.current.clientHeight);
+          // On a phone the panels cover the lower part of the picture.
+          rig.chase(map.current, car, dt, host.current.clientHeight, host.current.clientWidth > 820 ? 0.13 : 0);
           if (due)
             (
               map.current.getSource("trail") as GeoJSONSource | undefined
@@ -903,14 +897,20 @@ export default function CircuitGeoMap(props: Props) {
           const points = rig.points();
           classOrder.forEach((cls, i) => {
             const marker = carMarkers.current[cls];
-            if (!marker) return;
+            if (!marker || !map.current) return;
+            const element = marker.getElement();
             // Once the 3D cars are in, the flat markers step aside.
             const shown = p.visible[cls] && !(chase && drone.current);
-            marker.getElement().style.display = shown ? "" : "none";
-            if (shown)
-              marker
-                .setLngLat([points[i].longitude, points[i].latitude])
-                .setRotation(90 + (points[i].heading * 180) / Math.PI);
+            element.style.display = shown ? "" : "none";
+            element.classList.toggle("followed", cls === p.follow);
+            if (!shown) return;
+            marker.setLngLat([points[i].longitude, points[i].latitude]);
+            // Headings run from east towards south; the arrow points up.
+            const turn = points[i].heading - (map.current.getBearing() * Math.PI) / 180;
+            element.style.setProperty(
+              "--heading",
+              `${(Math.atan2(Math.sin(turn) * Math.cos((map.current.getPitch() * Math.PI) / 180), Math.cos(turn)) + Math.PI / 2).toFixed(3)}rad`,
+            );
           });
           p.onTick({
             cls: car.cls,
@@ -959,6 +959,8 @@ export default function CircuitGeoMap(props: Props) {
     props.follow,
     props.visible,
     props.cam,
+    props.seek,
+    clock,
     droneReady,
   ]);
 
@@ -971,92 +973,88 @@ export default function CircuitGeoMap(props: Props) {
       data-chasing={chasing}
       data-drone-ready={droneReady}
     >
+      {ready && <SkyLayer map={map} />}
       <div
         className="geo-map-canvas"
         ref={host}
         aria-label="Georeferenced aerial map of Circuit de la Sarthe"
       />
-      {chasing && (
-        <Atmosphere phase={phase} className="geo-atmosphere" layers="sky" />
-      )}
+      <div className="geo-shade" aria-hidden="true" />
       {!ready && !error && (
         <div className="geo-map-loading">Loading IGN aerial imagery…</div>
       )}
       {error && (
         <div className="scene-error" role="alert">
           <p>{error}</p>
-          <button className="btn ghost" onClick={() => location.reload()}>
+          <button className="btn" onClick={() => location.reload()}>
             Reload map
           </button>
         </div>
       )}
-      <div
-        className="geo-layer-controls"
-        role="group"
-        aria-label="Geographic map layers"
-      >
-        <button
-          className="btn small"
-          aria-pressed={photography}
-          onClick={() => setPhotography(!photography)}
-        >
-          <Layers size={15} />
-          <span>Photo</span>
-        </button>
-        <button
-          className="btn small"
-          aria-pressed={tilted}
-          onClick={() => setTilted(!tilted)}
-        >
-          <Navigation size={15} />
-          <span>Tilt</span>
-        </button>
-        <button
-          className="btn small"
-          title={
-            buildingsCount > 0
-              ? `${buildingsCount.toLocaleString()} mapped buildings`
-              : undefined
-          }
-          aria-pressed={buildingsVisible}
-          disabled={!buildingsCount}
-          onClick={() => setBuildingsVisible(!buildingsVisible)}
-        >
-          <Building2 size={15} />
-          <span>Buildings</span>
-        </button>
-        <button
-          className="btn small geo-pit-button"
+      <div className="stage-rail" role="group" aria-label="Map view">
+        <RailButton label="Zoom in" onClick={() => map.current?.zoomIn()}>
+          <Plus size={18} />
+        </RailButton>
+        <RailButton label="Zoom out" onClick={() => map.current?.zoomOut()}>
+          <Minus size={18} />
+        </RailButton>
+        <RailButton label="Show the whole circuit" onClick={props.onOverview}>
+          <Compass size={18} />
+        </RailButton>
+        <RailButton label={tilted ? "Look straight down" : "Tilt the map"} onClick={() => setTilted(!tilted)}>
+          <b>{tilted ? "2D" : "3D"}</b>
+        </RailButton>
+        <RailButton
+          label={pitLaneFailed ? "The mapped pit lane is unavailable" : "Pit lane"}
+          on={pitFocused}
           disabled={!pitLane}
-          aria-pressed={pitFocused}
-          aria-label="Inspect pit lane"
-          title={
-            pitLaneFailed
-              ? "Mapped pit lane unavailable"
-              : "Explore the mapped pit entry, lane and exit"
-          }
-          onClick={inspectPitLane}
+          onClick={pitFocused ? props.onPitLaneClose : inspectPitLane}
         >
-          <Flag size={15} />
-          <span>Pit lane</span>
-        </button>
-        <button
-          className="btn small geo-relief-button"
-          disabled={!terrainReady}
-          aria-pressed={exaggeration !== 1}
-          onClick={() => setExaggeration(exaggeration === 1 ? 3 : 1)}
-        >
-          <Mountain size={15} />
-          <span>Relief ×3</span>
-        </button>
-        <button
-          className="btn small icon"
-          aria-label="Fit the whole circuit"
-          title="Fit the whole circuit"
-          onClick={props.onOverview}
-        >
-          <RotateCcw size={15} />
-        </button>
+          <Flag size={17} />
+        </RailButton>
+        <details className="stage-layers">
+          <summary aria-label="Map layers" title="Map layers">
+            <Layers size={18} />
+          </summary>
+          <div>
+            <div className="seg small full" role="group" aria-label="Base map">
+              <button aria-pressed={photography} onClick={() => setPhotography(true)}>
+                Aerial photo
+              </button>
+              <button aria-pressed={!photography} onClick={() => setPhotography(false)}>
+                IGN map
+              </button>
+            </div>
+            <label>
+              <Building2 size={16} />
+              <span>
+                Buildings
+                {buildingsCount > 0 && <small>{buildingsCount.toLocaleString("en")} mapped</small>}
+              </span>
+              <input
+                type="checkbox"
+                className="switch"
+                checked={buildingsVisible}
+                disabled={!buildingsCount}
+                onChange={(event) => setBuildingsVisible(event.target.checked)}
+              />
+            </label>
+            <label>
+              <Mountain size={16} />
+              <span>
+                Heights ×3
+                <small>{terrainReady ? "Exaggerates the ground" : "Loading the terrain"}</small>
+              </span>
+              <input
+                type="checkbox"
+                className="switch"
+                checked={exaggeration !== 1}
+                disabled={!terrainReady}
+                onChange={(event) => setExaggeration(event.target.checked ? 3 : 1)}
+              />
+            </label>
+          </div>
+        </details>
       </div>
       {pitFocused && pitLane && (
         <div
@@ -1071,7 +1069,7 @@ export default function CircuitGeoMap(props: Props) {
           >
             <X size={15} />
           </button>
-                    <h2>The pit lane</h2>
+          <h2>The pit lane</h2>
           <p>
             <i /> Mapped route, about {(pitLane.lengthMetres / 1000).toFixed(2)} km
           </p>

@@ -7,22 +7,21 @@ import { linkProps } from "../router.ts";
 import StudyImage from "../components/StudyImage.tsx";
 import { useScrollProgress } from "../motion.ts";
 import {
-  phasePhotos,
   photos,
   photoSrc,
   photoSrcSet,
 } from "../data/photos.ts";
 import type { Photo } from "../data/photos.ts";
-import { phaseInfo, phases, usePhase } from "../data/racePhase.ts";
+import { phaseInfo, phaseOf, phases, usePhase } from "../data/racePhase.ts";
+import { clockText, RACE_START } from "../data/sky.ts";
 import type { Phase } from "../data/racePhase.ts";
-import Atmosphere from "../components/Atmosphere.tsx";
-import { phaseIcon } from "../components/phaseIcon.ts";
+import DayClock, { placeSun, SunPath } from "../components/DayClock.tsx";
+import HeroScene, { heroPoster } from "../components/HeroScene.tsx";
 import "./Home.css";
 
 const FeaturedCar = lazy(() => import("../components/FeaturedCar.tsx"));
 const DroneView = lazy(() => import("../components/DroneView.tsx"));
 
-const pad = (n: number) => String(n).padStart(2, "0");
 const powertrain = (car: Car) =>
   `${car.engine.litres.toFixed(1)} L ${car.engine.config === "F" ? "flat-" : car.engine.config}${car.engine.cylinders}${car.hybrid ? " + hybrid" : ""}`;
 
@@ -39,7 +38,7 @@ function Garage() {
       <header className="block-head">
         <h2 id="garage-title">All {cars.length} car designs</h2>
         <p className="block-lead">
-          Pick one to open it in the explorer. The pictures are Sarthe Atlas
+          Pick one to open it up. The pictures are Sarthe Atlas
           colour studies, not official artwork.
         </p>
         <div className="garage-nav">
@@ -202,7 +201,6 @@ const chapters: ChapterData[] = [
     tone: "#0b0b0d",
   },
 ];
-const RACE_START = 16;
 const RACE_END = 40;
 
 function Chapter({ chapter }: { chapter: ChapterData }) {
@@ -232,15 +230,16 @@ function Chapter({ chapter }: { chapter: ChapterData }) {
 }
 
 /**
- * The photographs share one sky. As the page scrolls, a race clock runs
- * from the start to the flag and the light over the pictures follows it:
- * afternoon sun, sunset, night with headlight trails, dawn mist, day again.
+ * As the page scrolls past the photographs a race clock runs from the start
+ * to the flag, with the sun crossing its path above them. The pictures
+ * themselves are left as they were taken.
  */
 function Chapters() {
   const body = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const time = useRef<HTMLElement>(null);
   const hour = useRef<HTMLElement>(null);
+  const path = useRef<HTMLDivElement>(null);
   const [light, setLight] = useState<Phase>("day");
   useEffect(() => {
     const element = body.current;
@@ -263,30 +262,12 @@ function Chapters() {
       const to = chapters[index + 1]?.clock ?? RACE_END;
       // The clock lingers on each photograph's hour, then runs on to the next.
       const clock = from + (to - from) * progress ** 2;
-      // The light follows the clock: mid-June sunset and sunrise at Le Mans.
-      const wallClock = clock % 24;
-      const next: Phase =
-        wallClock >= 20.25 && wallClock < 22.25
-          ? "dusk"
-          : wallClock >= 22.25 || wallClock < 5.5
-            ? "night"
-            : wallClock < 7.5
-              ? "dawn"
-              : "day";
+      const race = Math.min(24, clock - RACE_START);
+      const next = phaseOf(race);
       setLight((current) => (current === next ? current : next));
-      const wall = ((clock % 24) + 24) % 24;
-      const hh = Math.floor(wall);
-      const mm = Math.floor((wall - hh) * 60);
-      if (time.current)
-        time.current.textContent = `${pad(hh)}:${pad(mm)}`;
-      if (hour.current)
-        hour.current.textContent = String(
-          Math.min(24, Math.floor(clock - RACE_START)),
-        );
-      rail.current?.style.setProperty(
-        "--t",
-        ((clock - RACE_START) / (RACE_END - RACE_START)).toFixed(4),
-      );
+      if (time.current) time.current.textContent = clockText(race);
+      if (hour.current) hour.current.textContent = String(Math.floor(race));
+      placeSun(path.current, race);
       const box = element.getBoundingClientRect();
       rail.current?.classList.toggle(
         "on",
@@ -305,7 +286,6 @@ function Chapters() {
       removeEventListener("resize", queue);
     };
   }, []);
-  const Icon = phaseIcon[light];
   return (
     <section className="chapters" aria-label="From day into night">
       <header className="block-head chapters-head">
@@ -317,19 +297,14 @@ function Chapters() {
       </header>
       <div className={`chapters-body light-${light}`} ref={body}>
         <div className="chapters-sky" aria-hidden="true">
-          <Atmosphere phase={light} />
           <div className="race-rail" ref={rail}>
-            <strong ref={time}>16:00</strong>
-            <span className="race-rail-phase">
-              <Icon size={15} /> {phaseInfo[light].label}, hour{" "}
-              <b ref={hour}>0</b> of 24
-            </span>
-            <div className="race-rail-track">
-              {phases.map((p) => (
-                <i key={p} className={`seg-${p}`} />
-              ))}
-              <em />
-            </div>
+            <SunPath pathRef={path} />
+            <p>
+              <strong ref={time}>16:00</strong>
+              <span>
+                <b>{phaseInfo[light].label}</b>, hour <b ref={hour}>0</b> of 24
+              </span>
+            </p>
           </div>
         </div>
         {chapters.map((chapter) => (
@@ -375,8 +350,7 @@ export default function Home() {
     return () => observer.disconnect();
   }, []);
   const live = activeModel === entry.number;
-  const heroPhoto = phasePhotos[phase];
-  // Photographs load the first time their light is chosen, then stay mounted
+  // Stills load the first time their light is chosen, then stay mounted
   // so switching back is instant.
   const [seen, setSeen] = useState<Phase[]>([phase]);
   if (!seen.includes(phase)) setSeen([...seen, phase]);
@@ -388,15 +362,24 @@ export default function Home() {
           {phases
             .filter((p) => seen.includes(p))
             .map((p) => (
-              <div
-                key={p}
-                className={`hero-photo hero-photo-${p}${phase === p ? " on" : ""}`}
-              >
-                <PhotoImg photo={phasePhotos[p]} priority={p === seen[0]} />
-              </div>
+              <picture key={p} className={`hero-still${phase === p ? " on" : ""}`}>
+                <source media="(max-aspect-ratio: 19/20)" srcSet={heroPoster(p, "tall")} />
+                <img
+                  src={heroPoster(p, "wide")}
+                  width={2048}
+                  height={1152}
+                  alt={
+                    p === phase
+                      ? "A red Ferrari 499P leads a blue and white LMP2 car and an orange McLaren GT3 downhill from a tyre-shaped bridge, with a Ferris wheel behind."
+                      : ""
+                  }
+                  fetchPriority={p === seen[0] ? "high" : "low"}
+                  decoding="async"
+                />
+              </picture>
             ))}
+          <HeroScene className="hero-scene" />
         </div>
-        <Atmosphere phase={phase} className="hero-atmosphere" />
         <div className="hero-shade" aria-hidden="true" />
         <div className="hero-copy">
           <h1 id="hero-title">The 24 Hours of Le Mans, taken apart.</h1>
@@ -417,14 +400,12 @@ export default function Home() {
             </a>
           </div>
         </div>
-        <div className="hero-light">
-          <p className="hero-clock" aria-live="polite">
-            <strong>{phaseInfo[phase].clock}</strong>
-            <span>
-              {phaseInfo[phase].label}. {phaseInfo[phase].line}.
-            </span>
+        <div className="hero-foot">
+          <p className="hero-credit">
+            Rendered for this site from its own car models. The setting is a
+            stand-in for the Esses, not a survey.
           </p>
-          <Credit photo={heroPhoto} className="hero-credit" />
+          <DayClock />
         </div>
       </section>
 
@@ -561,7 +542,7 @@ export default function Home() {
               </div>
             </dl>
             <a className="btn secondary" {...linkProps("car", { car: car.id, entry: entry.number })}>
-              Open in the explorer
+              Open this car
             </a>
           </div>
           <div className="studio-rail" role="group" aria-label="Choose a car">
@@ -631,17 +612,17 @@ export default function Home() {
             {(
               [
                 [
-                  "Exploded view",
-                  "Pull the car apart into its 14 assemblies, from the splitter to the gearbox.",
+                  "Lifted apart",
+                  "Raise the car layer by layer, from the bodywork down to the carbon tub.",
                   { car: "ferrari", entry: "50", x: "1" },
                 ],
                 [
-                  "Garage",
-                  "Take assemblies off one at a time and put them back.",
+                  "Laid out",
+                  "Every assembly off the car and on the garage floor.",
                   { car: "ferrari", view: "garage" },
                 ],
                 [
-                  "Build sequence",
+                  "Build",
                   "Watch the car go together in order, from the tub outwards.",
                   { car: "ferrari", view: "build" },
                 ],

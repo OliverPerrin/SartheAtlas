@@ -1,0 +1,371 @@
+/* What opens under the bar: the entry list, the cars and the lap. */
+.menu {
+  max-width: 1600px;
+  margin: 0 auto;
+}
+.menu a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* ---------- The field: every number, in its class colour ---------- */
+.menu-field {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 26px clamp(24px, 3.4vw, 56px);
+}
+.menu-class {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 4px solid var(--cls);
+}
+.menu-class strong {
+  font: 700 24px/1 var(--wide);
+  font-stretch: 104%;
+  letter-spacing: -0.02em;
+}
+.menu-class span {
+  font: 500 14px/1 var(--wide);
+  color: var(--muted);
+}
+.menu-class svg {
+  margin-left: auto;
+  transition: translate 0.25s var(--ease);
+}
+.menu-class:hover svg {
+  translate: 5px 0;
+}
+.menu-field section > p {
+  margin: 8px 0 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.menu-plates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.menu-plates .plate {
+  min-width: 42px;
+  height: 32px;
+  font-size: 19px;
+  color: #fff;
+  transition:
+    translate 0.2s var(--ease),
+    background-color 0.15s,
+    color 0.15s;
+}
+.menu-plates .plate:hover,
+.menu-plates .plate:focus-visible {
+  background: #fff;
+  color: #0a0a0c;
+  translate: 0 -2px;
+}
+.menu-foot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.menu-readout {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 34px;
+  margin-right: auto;
+  font: 500 14.5px/1.2 var(--wide);
+  color: var(--muted);
+}
+.menu-readout strong {
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* ---------- The cars ---------- */
+.menu-cars {
+  display: grid;
+  gap: 22px 18px;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+}
+.menu-cars section {
+  grid-column: span var(--n);
+}
+.menu-cars section:first-child {
+  grid-column: 1 / -1;
+}
+.menu-cars h2 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.menu-cars section > div {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 10px;
+}
+.menu-cars section:first-child > div {
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+.menu-car {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+}
+.menu-car .study-image {
+  aspect-ratio: 16 / 10;
+  margin-bottom: 6px;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.menu-car .study-image img {
+  transition: scale 0.5s var(--ease);
+}
+.menu-car:hover .study-image img {
+  scale: 1.07;
+}
+.menu-car::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 100%;
+  bottom: -7px;
+  height: 3px;
+  background: var(--cls);
+  transition: right 0.3s var(--ease);
+}
+.menu-car:hover::after,
+.menu-car:focus-visible::after {
+  right: 0;
+}
+.menu-car small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 12.5px/1.2 var(--wide);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.menu-car strong {
+  font: 700 14.5px/1.2 var(--wide);
+  letter-spacing: -0.01em;
+}
+
+/* ---------- The lap ---------- */
+.menu-circuit {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(200px, 250px);
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+}
+.menu-views {
+  display: grid;
+  gap: 4px;
+  margin-left: -14px;
+}
+.menu-views a {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 13px 14px;
+  border-radius: 10px;
+  transition: background-color 0.15s;
+}
+.menu-views a:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.menu-views strong {
+  font: 700 17px/1.1 var(--wide);
+}
+.menu-views span {
+  grid-column: 2;
+  font-size: 13.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.menu-views p {
+  padding: 12px 14px 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.menu-lap {
+  width: 100%;
+  max-height: 340px;
+  overflow: visible;
+}
+.menu-lap path {
+  fill: none;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.menu-lap .menu-lap-case {
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-width: 22;
+}
+.menu-lap circle {
+  fill: var(--panel);
+  stroke: #fff;
+  stroke-width: 4;
+  transition: r 0.2s var(--ease);
+}
+.menu-lap circle.on {
+  fill: #fff;
+}
+.menu-corners {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.menu-corners a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 6px;
+  font: 600 14px/1.2 var(--wide);
+}
+.menu-corners a.on {
+  background: rgba(255, 255, 255, 0.1);
+}
+.menu-corners b {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  font: 700 15px/1 var(--display);
+}
+.menu-corners a.on b {
+  background: #fff;
+  color: #0a0a0c;
+}
+
+/* ---------- Small screens ---------- */
+.site-menu {
+  position: fixed;
+  inset: var(--header) 0 0;
+  z-index: 55;
+  display: grid;
+  align-content: start;
+  gap: 26px;
+  padding: 18px var(--gutter) 40px;
+  background: var(--bg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  animation: nav-panel-in 0.3s var(--ease);
+}
+.site-menu a {
+  color: var(--text);
+  text-decoration: none;
+}
+.sheet-find {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 48px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.09);
+  font: 500 15px/1 var(--wide);
+  color: var(--muted);
+}
+.site-menu nav {
+  display: grid;
+  gap: 26px;
+}
+.site-menu section {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.sheet-title {
+  justify-self: start;
+  padding-bottom: 6px;
+  font: 700 28px/1.05 var(--wide);
+  font-stretch: 104%;
+  letter-spacing: -0.03em;
+}
+.sheet-title[aria-current="page"] {
+  background: var(--tricolor) 0 100% / 100% 3px no-repeat;
+}
+.sheet-row {
+  grid-template-columns: auto 1fr;
+  column-gap: 32px !important;
+}
+.sheet-cars {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 148px;
+  gap: 10px;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter) 10px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scroll-padding: 0 var(--gutter);
+  scrollbar-width: none;
+}
+.sheet-cars .menu-car {
+  scroll-snap-align: start;
+}
+.sheet-cars .menu-car::after {
+  right: 0;
+}
+.sheet-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sheet-chips a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.09);
+  font: 500 14.5px/1 var(--wide);
+}
+.sheet-chips a[style] {
+  background: var(--cls);
+  color: #fff;
+}
+.sheet-chips strong {
+  font-weight: 700;
+}
+.site-menu .menu-lap {
+  max-height: 180px;
+}
+.site-menu .day-panel {
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+@media (min-width: 901px) {
+  .site-menu {
+    display: none;
+  }
+}
+@media (max-width: 1240px) {
+  .menu-cars section:first-child > div,
+  .menu-cars section:last-child > div {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .menu-cars section {
+    grid-column: 1 / -1;
+  }
+  .menu-cars section:nth-child(2) > div {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .menu-corners a {
+    font-size: 13px;
+  }
+}

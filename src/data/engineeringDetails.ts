@@ -241,7 +241,7 @@ const profiles: Record<string, Profile> = {
       "Prototype inboard suspension study; rocker geometry and heave elements are not verified by the cited race-car source.",
     cockpit: cockpitStudy,
     caveat:
-      "499P race architecture only. Modificata output, controls and low-speed deployment must not be imported.",
+      "This describes the race car. The 499P Modificata has its own output, controls and low-speed drive.",
     sourceIds: ["ferrari"],
     engineNote:
       "The combustion and electric torque paths reach different axles; total permitted power is not the sum of unrestricted peak ratings.",

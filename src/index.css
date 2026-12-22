@@ -40,7 +40,7 @@
   /* Controls. */
   --ctl: 44px;
   --ctl-sm: 34px;
-  --r-ctl: 6px;
+  --r-ctl: 9px;
   --r-plate: 4px;
   --radius: 10px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -99,6 +99,31 @@ p {
 :focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+/* Sky behind a tilted map, and the haze at the end of its ground. */
+.sky-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.sky-haze {
+  position: absolute;
+  z-index: 1;
+  top: -70px;
+  left: 0;
+  right: 0;
+  height: 190px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in srgb, var(--air, transparent) 22%, transparent) 28%,
+    color-mix(in srgb, var(--air, transparent) 78%, transparent) 38%,
+    color-mix(in srgb, var(--air, transparent) 36%, transparent) 54%,
+    transparent
+  );
 }
 ::selection {
   background: var(--accent);
