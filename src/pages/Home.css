@@ -415,6 +415,8 @@
 /* ---------- Studio: the 3D exterior viewer ---------- */
 .studio-stage {
   display: grid;
+  /* The frame's least height must not widen the column on a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .hero-frame {
