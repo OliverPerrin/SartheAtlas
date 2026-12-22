@@ -62,6 +62,17 @@ test("the scanned road follows the mapped lap, at the height the altitude servic
   assert.equal(roadHeight(model, 1.25), roadHeight(model, 0.25));
 });
 
+test("the road never falls into what passes beneath it", () => {
+  const n = twin.lap.parts * twin.lap.stations;
+  const step = twin.lap.length / n;
+  for (let i = 0; i < n; i++) {
+    const [a, b, c] = [i, i + 1, i + 2].map((k) => roadHeight(model, k / n));
+    assert.ok(Math.abs(b - a) / step < 0.12, `${Math.round(i * step)} m: ${(((b - a) / step) * 100).toFixed(0)} % steep`);
+    // At 250 km/h a car would leave the ground over anything sharper.
+    assert.ok(Math.abs(c - 2 * b + a) < 0.2, `${Math.round(i * step)} m: a step in the road`);
+  }
+});
+
 test("ground heights unpack to a whole, plausible landscape", () => {
   const heights = groundHeights(model);
   const { tiles } = twin;

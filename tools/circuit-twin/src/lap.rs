@@ -273,6 +273,51 @@ fn edges(lap: &Lap, frame: &Frame, close: &Raster<Rgb>, side: f64) -> Vec<(f64, 
         .collect()
 }
 
+/// Lays the road back over what passes beneath it. The survey's terrain leaves
+/// bridges out, so where the lap crosses an underpass it falls to the road
+/// below. `row` runs once round the lap, in centimetres, 4 m apart: any gap
+/// shorter than 45 m and deeper than half a metre is a deck, not a dip.
+fn decks(row: &mut [f64]) -> usize {
+    let n = row.len() as i64;
+    let at = |i: i64| i.rem_euclid(n) as usize;
+    let missing: Vec<bool> = (0..n)
+        .map(|i| {
+            (1..=9).any(|a| {
+                (1..=10 - a).any(|b| {
+                    let (l, r) = (row[at(i - a)], row[at(i + b)]);
+                    l + (r - l) * a as f64 / (a + b) as f64 - row[at(i)] > 50.0
+                })
+            })
+        })
+        .collect();
+    let mut found = 0;
+    for start in 0..n {
+        if !missing[at(start)] || missing[at(start - 1)] {
+            continue;
+        }
+        found += 1;
+        let mut end = start;
+        while missing[at(end)] {
+            end += 1;
+        }
+        // From sound road on both sides, at the slope it has there.
+        let (a, b) = (start - 2, end + 1);
+        let (from, to) = (row[at(a)], row[at(b)]);
+        let long = (b - a) as f64;
+        let into = (from - row[at(a - 4)]) / 4.0 * long;
+        let out = (row[at(b + 4)] - to) / 4.0 * long;
+        for i in a + 1..b {
+            let t = (i - a) as f64 / long;
+            let (t2, t3) = (t * t, t * t * t);
+            row[at(i)] = from * (2.0 * t3 - 3.0 * t2 + 1.0)
+                + into * (t3 - 2.0 * t2 + t)
+                + to * (3.0 * t2 - 2.0 * t3)
+                + out * (t3 - t2);
+        }
+    }
+    found
+}
+
 pub fn build(
     lap: &Lap,
     frame: &Frame,
@@ -315,6 +360,19 @@ pub fn build(
                 row[k] = ((sum / weight - base) * 100.0).round() as i16;
             }
         });
+    let mut most = 0;
+    for (k, o) in ACROSS.iter().enumerate().filter(|(_, o)| o.abs() <= 14.0) {
+        let wide = ACROSS.len();
+        let mut row: Vec<f64> = (0..n).map(|i| heights[i * wide + k] as f64).collect();
+        let found = decks(&mut row);
+        if *o == 0.0 {
+            most = found;
+        }
+        for (i, h) in row.iter().enumerate() {
+            heights[i * wide + k] = h.round() as i16;
+        }
+    }
+    println!("road: carried over {most} underpasses");
     let sides = [-1.0, 1.0].map(|side| rails(lap, frame, above, side));
     let mut offsets = Vec::with_capacity(n * 2);
     let mut fences = Vec::with_capacity(n * 2);
@@ -426,6 +484,22 @@ mod tests {
             left == HALF && right < 20.0 && right > 15.0,
             "{left} {right}"
         );
+    }
+
+    #[test]
+    fn a_deck_is_laid_over_an_underpass_and_a_dip_is_left() {
+        let hill = |i: usize| 1500.0 - i as f64 * 6.0;
+        let mut row: Vec<f64> = (0..200).map(hill).collect();
+        for (i, deep) in [(0, 180.0), (1, 480.0), (2, 560.0), (3, 510.0), (4, 220.0)] {
+            row[100 + i] -= deep;
+        }
+        assert_eq!(decks(&mut row), 1 + 1); // the row's two ends do not meet: that step counts too
+        for (i, h) in row.iter().enumerate().take(140).skip(60) {
+            assert!((h - hill(i)).abs() < 1.0, "{i}: {h}");
+        }
+        let valley = |i: usize| (i as f64 / 200.0 * std::f64::consts::TAU).cos() * 600.0;
+        let mut row: Vec<f64> = (0..200).map(valley).collect();
+        assert_eq!(decks(&mut row), 0);
     }
 
     #[test]

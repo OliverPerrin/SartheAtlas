@@ -145,6 +145,18 @@ export function profileElevationAt(
   if (!validElevation(a.elevation) || !validElevation(b.elevation)) return null;
   return a.elevation + (b.elevation - a.elevation) * u;
 }
+/** Carries the road across what passes beneath it. The terrain survey leaves
+    bridges out, so on a deck its height is that of the road below: one sample
+    well under the line between those beside it. */
+export function acrossBridges(heights: (number | null)[]): (number | null)[] {
+  return heights.map((height, i) => {
+    const before = heights[i - 1],
+      after = heights[i + 1];
+    if (!validElevation(height) || !validElevation(before) || !validElevation(after)) return height;
+    const deck = (before + after) / 2;
+    return deck - height > 1.5 ? deck : height;
+  });
+}
 export function buildTrack(
   features: Feature[],
   context?: CircuitContext,

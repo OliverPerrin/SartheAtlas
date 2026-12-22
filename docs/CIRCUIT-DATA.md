@@ -36,8 +36,10 @@ What to keep in mind:
   otherwise a surface through the measured points.
 - **Walls** are tiles chosen by kind of building (house, flats, shed, hall, stone, stand, pits).
   Windows, doors and the lights in them after dark are decoration.
-- **The road** follows the bare ground. A terrain model has no bridge decks, so where the lap
-  crosses over another road it dips a little instead of staying level.
+- **The road** follows the ground. A terrain model has no bridge decks: where the lap crosses over
+  another road the scan falls to the road below. Those gaps, up to 45 m long, are closed with the
+  slope the road has on both sides (`decks` in `tools/circuit-twin/src/lap.rs`), and the elevation
+  graph does the same with its own samples (`acrossBridges` in `src/data/trackGeo.ts`).
 - **The photograph** was taken at noon in a dry summer. Haze is taken off, shadows are lifted and
   the parched verges get some green back, because the race is run in June.
 - **The race's temporary buildings**, such as the campsites, the fairground and most of the

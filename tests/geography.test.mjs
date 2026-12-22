@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import {
   buildTrack,
   pointAt,
+  acrossBridges,
   profileElevationAt,
   projectLngLat,
   unprojectXZ,
@@ -199,6 +200,11 @@ test("the frozen IGN samples retain a genuine non-flat NGF-IGN69 profile and ali
   for (let index = 0; index < sourcedTrack.points.length; index += 17) {
     assert.equal(sourcedTrack.elevations[index], elevation.trackSamples[index]);
   }
+  // The graph carries the road over the three underpasses and changes nothing else.
+  const road = acrossBridges(heights);
+  const lifted = heights.flatMap((height, index) => (road[index] === height ? [] : [index]));
+  assert.deepEqual(lifted, [116, 143, 692]);
+  assert.deepEqual(acrossBridges([50, null, 50, 44, 50]), [50, null, 50, 50, 50]);
   for (const fraction of [0, 0.12, 0.37, 0.63, 0.86, 0.99]) {
     const point = pointAt(sourcedTrack, fraction);
     assert.ok(Number.isFinite(point.elevation));
