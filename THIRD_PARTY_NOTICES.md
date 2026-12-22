@@ -12,18 +12,27 @@ models, images, fonts, dependencies or trademarks.
   [track-atlas](https://github.com/tobi/track-atlas).
   [Attribution and data terms](docs/TRACK-ATTRIBUTION.md) ·
   [ODbL](https://opendatacommons.org/licenses/odbl/1-0/).
-- **IGN — Open Licence 2.0:** locally prepared RGE ALTI elevation tiles,
-  BD TOPO geography and derived building meshes. BD ORTHO and Plan IGN layers
-  are requested from IGN services. Preserve dataset attribution and source dates.
-  [Source manifests and precision](docs/CIRCUIT-DATA.md) ·
+- **IGN — Open Licence 2.0:** the circuit model in `public/data/twin`, derived
+  from LiDAR HD, BD ORTHO, BD TOPO and BD Forêt, and the RGE ALTI height profile.
+  Further BD ORTHO and Plan IGN pictures are requested from IGN services.
+  Preserve the attribution.
+  [Sources and precision](docs/CIRCUIT-DATA.md) ·
   [Open Licence 2.0](https://github.com/etalab/licence-ouverte/blob/master/LO.md).
 - **Upstream corner metadata:** track-atlas credits Lovely Sim Racing and
   Racing Circuits. Its upstream reuse terms are not established by Sarthe
   Atlas's MIT license. See the explicit uncertainty in
   [the attribution record](docs/TRACK-ATTRIBUTION.md).
 
-The source manifests, geometry, terrain tiles and prepared meshes are included
-in `public/data/`; preparation scripts are in `scripts/` and `tools/`.
+The geometry and the prepared model are included in `public/data/`; the
+programs that prepare them are in `scripts/` and `tools/`.
+
+## Trees, walls and ground textures
+
+The tree, wall and ground-grain pictures in `public/data/twin`, and the grass,
+gravel, asphalt and trees in the home page film, are rendered from assets by
+[Poly Haven](https://polyhaven.com), released under
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/). The assets themselves
+are not in the repository; `tools/scenery` names them.
 
 ## Hosted models, previews and films
 
@@ -48,16 +57,18 @@ CC BY-SA license.
 ## Study renders
 
 The stills in `public/studies/` are rendered from Sarthe Atlas's own car
-models by `scripts/study-renders/render.mjs`. They are original
+models by `scripts/study-renders/render.mjs`, and the engine and cockpit
+pictures in `public/stills/` by `tools/blender/stills.py`. They are original
 work under the project's terms, not images of the creator-hosted exterior
 models. Each entry's colours are a study based on its team, not official
 artwork.
 
-## Home page scene and moon
+## Home page film and moon
 
-The pictures in `public/hero/` are rendered from Sarthe Atlas's own car models and an
-original scene (`tools/hero`), under this repository's MIT license. The lettering on the
-bridge is set in Saira (SIL Open Font License).
+The film and stills in `public/film/` are rendered with `tools/film` from Sarthe Atlas's
+own car models, on ground, trees and buildings derived from the IGN data above
+(© IGN, Open Licence 2.0) and Poly Haven textures (CC0). Lettering in them is set in Saira
+(SIL Open Font License). They show no real race footage.
 
 `public/hero/moon.webp` and `moon-small.webp` are rendered from the colour and height maps
 of the [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) by **NASA's Scientific Visualization
@@ -67,10 +78,10 @@ under copyright in the United States; NASA does not endorse this project.
 
 ## Fonts and software dependencies
 
-Saira, Saira Condensed, Geist, Barlow Condensed and DM Sans are requested from Google Fonts. Their upstream
-font distributions carry the SIL Open Font License; preserve the supplied
-license if self-hosting them. JavaScript and Rust dependencies retain their own
-licenses. `package-lock.json` and `tools/circuit-mesh/Cargo.lock` record versions;
+Saira, Geist and Barlow Condensed are served from `src/fonts`, cut down to the letters,
+weights and widths the site uses. They keep the
+[SIL Open Font License](src/fonts/OFL.txt). JavaScript and Rust dependencies retain their own
+licenses. `package-lock.json` and `tools/circuit-twin/Cargo.lock` record versions;
 consult each distribution's license when redistributing dependencies.
 
 ## Names and marks

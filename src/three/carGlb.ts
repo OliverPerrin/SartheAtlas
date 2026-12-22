@@ -59,13 +59,23 @@ function boxUv(geometry: THREE.BufferGeometry) {
   geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
 }
 
+/** The files ship gzipped (hosts do not compress .glb); a server may already have undone that. */
+async function fetchGlb(url: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${url}: ${response.status}`);
+  const data = await response.blob();
+  const head = new Uint8Array(await data.slice(0, 2).arrayBuffer());
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return data.arrayBuffer();
+  return new Response(data.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+}
+
 export function loadCarMesh(url: string): Promise<CarMesh | null> {
   let request = pending.get(url);
   if (!request) {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    request = loader
-      .loadAsync(url)
+    request = fetchGlb(url)
+      .then((file) => loader.parseAsync(file, ""))
       .then((gltf) => {
         const parts: CarMesh = {};
         gltf.scene.updateMatrixWorld(true);

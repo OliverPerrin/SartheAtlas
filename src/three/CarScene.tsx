@@ -25,6 +25,7 @@ import type { Car } from "../data/cars.ts";
 import type { Entry } from "../data/entries.ts";
 import type { SystemId } from "../data/systems.ts";
 import { CarAssembly } from "./CarAssembly.tsx";
+import { InspectionStill } from "./InspectionStill.tsx";
 import { ModelLoadError, retryCarMeshes } from "./carGlb.ts";
 import { useBody } from "./Part.tsx";
 import type { PaintMode } from "./livery.ts";
@@ -129,6 +130,10 @@ export type SceneProps = {
   /** Off where the wheel should keep scrolling the page. */
   zoom?: boolean;
   onInteraction?: () => void;
+  /** Told when a path-traced still stands in for the live car. */
+  onStill?: (shown: boolean) => void;
+  /** Keep to the live model on inspection views, for the lab. */
+  live?: boolean;
   bodyRemoved?: boolean;
   wheelsRemoved?: boolean;
   sectioned?: boolean;
@@ -143,7 +148,7 @@ export type SceneProps = {
 };
 
 /** The room the paint reflects: dark floor, soft grey walls, brighter above. */
-function StudioWalls({ night }: { night: boolean }) {
+function StudioWalls({ night, open }: { night: boolean; open: boolean }) {
   const map = useMemo(() => {
     const el = document.createElement("canvas");
     el.width = 4;
@@ -152,14 +157,16 @@ function StudioWalls({ night }: { night: boolean }) {
     const g = c.createLinearGradient(0, 0, 0, 256);
     for (const [at, tone] of night
       ? ([[0, 40], [0.35, 26], [0.49, 14], [0.52, 6], [1, 5]] as const)
-      : ([[0, 200], [0.3, 150], [0.46, 104], [0.5, 84], [0.53, 38], [1, 26]] as const))
+      : open
+        ? ([[0, 235], [0.3, 196], [0.46, 150], [0.5, 122], [0.53, 74], [1, 52]] as const)
+        : ([[0, 200], [0.3, 150], [0.46, 104], [0.5, 84], [0.53, 38], [1, 26]] as const))
       g.addColorStop(at, `rgb(${tone}, ${tone}, ${Math.round(tone * 1.03)})`);
     c.fillStyle = g;
     c.fillRect(0, 0, 4, 256);
     const texture = new THREE.CanvasTexture(el);
     texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
-  }, [night]);
+  }, [night, open]);
   useEffect(() => () => map.dispose(), [map]);
   return (
     <mesh>
@@ -335,11 +342,16 @@ function Rig({
     camera.position.lerp(goal.current, blend);
     controls?.update();
     if (
-      camera.position.distanceTo(goal.current) < 0.01 &&
-      (!controls || controls.target.distanceTo(targetGoal.current) < 0.01)
-    )
+      camera.position.distanceTo(goal.current) < 0.002 &&
+      (!controls || controls.target.distanceTo(targetGoal.current) < 0.003)
+    ) {
+      // Land exactly: the inspection stills were taken from here.
+      camera.position.copy(goal.current);
+      controls?.target.copy(targetGoal.current);
+      controls?.update();
       goal.current = null;
-    else invalidate();
+    }
+    invalidate();
   });
   return null;
 }
@@ -438,10 +450,13 @@ const Studio = memo(function Studio({
   poseRevision,
   wide = false,
   tunnel = false,
+  open = false,
   backdrop,
 }: {
   backdrop?: string;
   night: boolean;
+  /** Bodywork off: castings and hoses sit in each other's shade and need a fuller light. */
+  open?: boolean;
   under: boolean;
   compact: boolean;
   lift: number;
@@ -460,7 +475,7 @@ const Studio = memo(function Studio({
     // A cached map keeps its old size and bounds; let three rebuild it.
     shadow.map?.dispose();
     shadow.map = null;
-    const reach = wide ? 9 : 5;
+    const reach = wide ? 9 : 3.6;
     Object.assign(camera, {
       left: -reach,
       right: reach,
@@ -534,21 +549,22 @@ const Studio = memo(function Studio({
       <color attach="background" args={[background]} />
       <fog attach="fog" args={[background, wide ? 34 : 16, wide ? 80 : 38]} />
       <ambientLight intensity={night ? 0.12 : 0.3} />
+      <hemisphereLight visible={open && !night} intensity={1.1} color="#f2f5ff" groundColor="#4a4743" />
       <directionalLight
         ref={sun}
         position={[3, 7, 4]}
         intensity={night ? 1.2 : 2.1}
         color="#fff3e5"
         castShadow={!compact}
-        shadow-mapSize={wide ? [2048, 2048] : [1024, 1024]}
-        shadow-camera-left={-5}
-        shadow-camera-right={5}
-        shadow-camera-top={5}
-        shadow-camera-bottom={-5}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-3.6}
+        shadow-camera-right={3.6}
+        shadow-camera-top={3.6}
+        shadow-camera-bottom={-3.6}
         shadow-camera-near={0.5}
         shadow-camera-far={18}
-        shadow-normalBias={0.025}
-        shadow-bias={-0.0001}
+        shadow-normalBias={0.014}
+        shadow-bias={-0.0006}
         shadow-radius={3}
       />
       <directionalLight
@@ -565,7 +581,7 @@ const Studio = memo(function Studio({
         </>
       )}
       <Environment resolution={512} frames={1}>
-        <StudioWalls night={night} />
+        <StudioWalls night={night} open={open} />
         {environmentLights}
       </Environment>
       <>
@@ -597,7 +613,7 @@ const Studio = memo(function Studio({
             <meshBasicMaterial color={backdrop} fog={false} toneMapped={false} />
           ) : (
             <meshStandardMaterial
-              color={night ? "#030507" : "#050709"}
+              color={night ? "#030507" : open ? "#101317" : "#050709"}
               envMapIntensity={0.05}
               roughness={1}
               metalness={0}
@@ -737,6 +753,7 @@ export function CarScene(p: SceneProps) {
             night={p.night || tunnel}
             backdrop={p.backdrop}
             under={under}
+            open={!!p.bodyRemoved || p.exploded > 0.3 || usesGarage(studio)}
             compact={!!p.compact}
             lift={p.exploded}
             poseRevision={`${studio}/${p.car.id}/${p.exploded}/${p.bodyRemoved}/${p.wheelsRemoved}/${p.focus ? p.selected : "all"}/${p.xray}/${p.sectioned}/${detailRevision}`}
@@ -772,6 +789,22 @@ export function CarScene(p: SceneProps) {
             />
           </TeardownCtx.Provider>
           {p.dims && studio === "cutaway" && <Dimensions car={p.car} />}
+          <InspectionStill
+            car={p.car.id}
+            view={
+              // Only while the car stands as it did for the still.
+              isInspectionPreset(p.preset) &&
+              studio === "cutaway" &&
+              p.bodyRemoved &&
+              !!p.wheelsRemoved === (p.preset === "running" || p.preset === "powertrain") &&
+              p.exploded === 0 &&
+              !(p.xray || p.sectioned || p.rules || p.focus || p.dims || p.spin || p.night || p.backdrop || p.live)
+                ? p.preset
+                : null
+            }
+            nonce={p.presetNonce}
+            onShown={p.onStill}
+          />
           <OrbitControls
             makeDefault
             enablePan={false}

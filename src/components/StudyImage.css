@@ -16,6 +16,13 @@
   scale: 1.14;
   transform-origin: 50% 60%;
 }
+.engine-image {
+  aspect-ratio: 16 / 9;
+  background: #050607;
+}
+.engine-image img {
+  scale: 1.02;
+}
 .study-image .study-night {
   opacity: 0;
   transition: opacity 1.4s var(--ease);

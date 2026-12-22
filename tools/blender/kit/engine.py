@@ -22,6 +22,7 @@ import math
 import numpy as np
 
 from . import shapes2d as sh
+from .build import _contains
 from .surface import catmull
 
 TAU = 2 * math.pi
@@ -209,6 +210,20 @@ def turbo(k, c, r=0.04, turn=0.0, out=90.0, feed=-90.0, wrap="foil", face=1, til
     k.cyl(W(*can), W(-r * 2.1, can[1] * 0.78, can[2] * 0.8), 0.0028, "steel", n=8, **kw)
     k.cyl(W(-r * 2.1, can[1] * 0.72, can[2] * 0.72), W(-r * 2.1, can[1] * 0.45, can[2] * 0.4), 0.005, "steel", n=8, **kw)
     return ports
+
+
+def bead(k, p, d, r, material, w=0.0032, **kw):
+    """The raised ring a tungsten weld leaves round a pipe."""
+    k.lathe([(-w, r * 0.985), (-w * 0.45, r + w * 0.34), (w * 0.45, r + w * 0.34), (w, r * 0.985)], tuple(p), tuple(d), material, n=18, angle=0, **kw)
+
+
+def probe(k, p, d, along, **kw):
+    """An exhaust temperature probe: boss, nut and a thin braided lead."""
+    p, d, along = np.array(p, float), np.array(d, float), np.array(along, float)
+    k.cyl(tuple(p - d * 0.003), tuple(p + d * 0.006), 0.0058, "steel", n=12, **kw)
+    k.cyl(tuple(p + d * 0.006), tuple(p + d * 0.012), 0.0050, "steel", n=6, **kw)
+    k.cyl(tuple(p + d * 0.012), tuple(p + d * 0.022), 0.0022, "steel", n=8, **kw)
+    k.tube([tuple(p + d * 0.021), tuple(p + d * 0.034), tuple(p + d * 0.042 - along * 0.02), tuple(p + d * 0.036 - along * 0.05)], 0.0016, "braid", n=5, **kw)
 
 
 def flange(k, p, d, r, material="steel", thick=0.008, holes=4, **kw):
@@ -467,7 +482,9 @@ class Engine:
         k.box((x - 0.022, y + 0.004, 0), (0.018, 0.007, 0.015), mat, bevel=0.002)
         studs(k, [(x - 0.024, y + 0.0075, 0)], (0, 1, 0), 0.0036)
         k.box((x + 0.004, y + 0.018, 0.017), (0.014, 0.01, 0.014), "plastic", bevel=0.002)
-        k.box((x - 0.001, y + 0.0245, -0.002), (0.018, 0.0015, 0.013), "white", bevel=0)
+        k.box((x - 0.001, y + 0.0245, -0.002), (0.02, 0.003, 0.016), mat, bevel=0.001)
+        for z in (-0.0065, 0.0045):
+            k.box((x - 0.001, y + 0.0262, z), (0.018, 0.0012, 0.0016), "plastic", bevel=0)
 
     # --- moving parts -----------------------------------------------------------
     def crank_point(self, i, side=0):
@@ -642,22 +659,37 @@ class Engine:
         k = self.k
         x = self.x1 + 0.003
         mat = self.s["cover"] if self.s["cover"] not in ("carbon", "heads") else "magnesium"
-        circles = [(0, 0, 0.078), (0.07, -0.055, 0.025), (-0.07, -0.055, 0.025)]
+        # One casting low down round the crank, and one up the face of each bank.
+        cases = [(hull([(0, 0, 0.081), (0.07, -0.055, 0.027), (-0.07, -0.055, 0.027)], 24), 0.027)]
         tops = []
         for side in self.sides:
+            foot = self.at(side, 0, self.deck * 0.36)
+            ring = [(foot[2], foot[1], 0.058)]
             for w in (self.cam, -self.cam):
                 p = self.at(side, 0, self.top + 0.004, w)
-                tops.append((p[2], p[1], 0.036))
-        cover = hull(circles + tops, 24)
-        k.plate(cover, "front", x + 0.012, 0.026, mat, bevel=0.005)
-        rim = sh.inset(sh.ccw(cover), 0.006)
-        studs(k, [(x + 0.025, v, u) for u, v in around(rim, 0.048)], (1, 0, 0), 0.0042)
+                ring.append((p[2], p[1], 0.037))
+            tops += ring[1:]
+            cases.append((hull(ring, 24), 0.022))
+            # Webs from the crank out to each cam drive.
+            for u, v, _ in ring[1:]:
+                du, dv = u - foot[2], v - foot[1]
+                k.box((x + 0.0215, foot[1] + dv * 0.46, foot[2] + du * 0.46), (0.008, math.hypot(du, dv) * 0.7, 0.006), mat, bevel=0.0025, rot=(math.degrees(math.atan2(du, dv)), 0, 0))
+        cases = [(sh.ccw(p), t) for p, t in cases]
+        for i, (poly, thick) in enumerate(cases):
+            k.plate(poly, "front", x + 0.0045, 0.009, mat, bevel=0.002)
+            k.plate(sh.inset(poly, 0.0065), "front", x + thick / 2, thick, mat, bevel=0.006, angle=45)
+            others = [sh.inset(q, 0.002) for j, (q, _) in enumerate(cases) if j != i]
+            for u, v in around(sh.inset(poly, 0.002), 0.042):
+                if any(_contains(q, u, v) for q in others):
+                    continue
+                k.cyl((x + 0.001, v, u), (x + 0.0135, v, u), 0.0078, mat, n=12, bevel=0.001)
+                k.bolt((x + 0.0135, v, u), (1, 0, 0), 0.0041)
         for u, v, r in tops:
-            k.cyl((x + 0.024, v, u), (x + 0.032, v, u), 0.026, mat, n=22)
-            studs(k, [(x + 0.032, v + 0.018 * math.sin(t), u + 0.018 * math.cos(t)) for t in (0.5, 2.6, 4.7)], (1, 0, 0), 0.0032)
-        # Raised ribs radiating from the nose of the crank.
-        for u, v, _ in tops:
-            k.box((x + 0.027, v / 2, u / 2), (0.007, math.hypot(u, v) * 0.62, 0.006), mat, bevel=0.002, rot=(math.degrees(math.atan2(u, v)), 0, 0))
+            k.lathe([(0, 0.0325), (0.008, 0.0325), (0.011, 0.029), (0.014, 0.0285), (0.0155, 0.019), (0.0135, 0.018), (0.0135, 0)], (x + 0.02, v, u), (1, 0, 0), mat, n=30)
+            studs(k, [(x + 0.028, v + 0.0245 * math.sin(t), u + 0.0245 * math.cos(t)) for t in np.linspace(0.4, 0.4 + TAU, 6)[:-1]], (1, 0, 0), 0.0034, 0.0085)
+        for u, v, _ in tops[::2]:
+            plug(k, (x + 0.0335, v, u), (1, 0.25, 0), 0.0085, tail=(x + 0.02, v * 0.72, u * 0.72))
+        k.plate(hull([(0.035, 0.105 if self.kind != "F" else 0.09, 0.023), (0.012, 0.06, 0.026)], 20), "front", x + 0.02, 0.014, "alloy", bevel=0.003)
         nose = x + 0.03
         k.lathe([(0, 0.016), (0, 0.066), (0.002, 0.068)] + [q for i in range(5) for q in ((0.004 + i * 0.0045, 0.068), (0.0062 + i * 0.0045, 0.0645))] + [(0.027, 0.068), (0.029, 0.066), (0.029, 0.05), (0.022, 0.047), (0.022, 0.024), (0.032, 0.022), (0.032, 0)], (nose, 0, 0), (1, 0, 0), "anodised_black", n=40)
         k.bolt((nose + 0.032, 0, 0), (1, 0, 0), 0.011, washer=False)
@@ -912,8 +944,11 @@ class Engine:
                 n = np.array(self.way(side, 0, 1))
                 o = side or 1
                 mid = np.array(self.at(side, 0, h, self.W + 0.01))
+                merge = self.s.get("merge")
                 if target:
                     c = np.array(target(o))
+                elif merge and self.kind == "V":
+                    c = np.array((merge[0], merge[1], o * max(merge[2], abs(mid[2]) + 0.01)))
                 elif self.kind == "F":
                     c = np.array((self.x0 - 0.06, mid[1] - 0.075, mid[2] - o * 0.03))
                 else:
@@ -951,6 +986,9 @@ class Engine:
             pts += [back, b]
             k.tube([tuple(p) for p in pts], r, mat, n=14, per=6)
             k.lathe([(0, r), (0, r * 1.18), (0.007, r * 1.12), (0.007, r)], tuple(a), tuple(n), "steel", n=14)
+            for q, d in ((a + n * 0.0085, n), (b - axis * 0.004, axis), (a + n * 0.034, n)):
+                bead(k, q, d, r, mat)
+            probe(k, a + n * 0.026 + np.cross(n, (1.0, 0, 0)) * r, np.cross(n, (1.0, 0, 0)), n)
         R = ring + r
         k.mark("engine", "exhaust", c + axis * 0.02)
         k.lathe([(-0.004, R * 1.02), (0.012, R * 1.03), (0.02, R * 0.98), (0.075, r * 1.55), (0.105, r * 1.5)], tuple(c), tuple(axis), mat, n=26)
@@ -1104,6 +1142,14 @@ class Engine:
         tip = np.array(tips if not isinstance(tips[0], (tuple, list)) else tips[0 if o > 0 else -1], float)
         if not isinstance(tips[0], (tuple, list)):
             tip[2] *= o
+        if self.s["turbo"] == "single" and abs(tip[2]) > 0.05:
+            # One turbine, two outlets: the pipe forks on its way to them.
+            fork = np.array((tip[0] + 0.2, tip[1] - 0.035, 0.0))
+            k.tube([tuple(q) for q in (p, p + d * 0.06, fork + np.array((0.07, -0.03, 0)), fork)], r, self.s["header"], n=18, per=8)
+            for s in (1, -1):
+                end = tip * np.array((1, 1, s))
+                k.tube([tuple(q) for q in (fork + np.array((0.03, -0.008, 0)), fork + np.array((-0.05, 0.012, s * 0.03)), end + np.array((0.06, 0, 0)), end)], r * 0.7, self.s["header"], n=16, per=8)
+            return
         lead = self.s.get("lead", (-0.12, 0, 0))
         pts = [p, p + d * 0.06]
         for q in self.s.get("via") or ():
@@ -1133,7 +1179,13 @@ class Engine:
             q, d = np.array(q), np.array(d)
             k.lathe([(0, r * 0.95), (0, r * 1.08), (0.03, r * 1.08), (0.03, r)], tuple(q), tuple(d), "silicone_black", n=22)
             clamp(k, q + d * 0.018, d, r * 1.08, w=0.009)
-            k.tube([tuple(q + d * 0.03), tuple(q + d * 0.08 + np.array((0, 0.02, o * 0.01))), tuple(q + d * 0.13 + np.array((0, 0.07, o * 0.035)))], [r * 1.02, r * 1.05, r * 1.2], "carbon", n=20)
+            k.tube([tuple(q + d * 0.03), tuple(q + d * 0.08 + np.array((0, 0.02, o * 0.01))), tuple(q + d * 0.13 + np.array((0, 0.07, o * 0.035)))], [r * 1.02, r * 1.05, r * 1.2], "carbon", n=20, caps=False)
+            a, b = q + d * 0.08 + np.array((0, 0.02, o * 0.01)), q + d * 0.13 + np.array((0, 0.07, o * 0.035))
+            e = (b - a) * 0.6 + np.array((0, 0.03, 0))
+            e /= np.linalg.norm(e)
+            R = r * 1.2
+            k.lathe([(-0.004, R * 0.97), (0.012, R * 1.03), (0.024, R * 1.16), (0.03, R * 1.3), (0.033, R * 1.3), (0.028, R * 1.12), (0.014, R * 0.98)], tuple(b), tuple(e), "carbon", n=30)
+            k.lathe([(0.012, 0), (0.012, R * 0.99)], tuple(b), tuple(e), "mesh", n=22)
 
     def turbo_valley(self):
         """Exhausts into the vee and both turbochargers between the banks."""
@@ -1175,6 +1227,19 @@ class Engine:
             for x in np.linspace(self.x0 + 0.02, 0.0 if self.s["angle"] > 100 else self.x1 - 0.06, 5):
                 rings.append([(x, y + 0.02 + 0.055 * math.sin(t), w * math.cos(t)) for t in np.linspace(0.12, math.pi - 0.12, 15)] + [(x, y + 0.017 + 0.0545 * math.sin(t), (w - 0.003) * math.cos(t)) for t in np.linspace(math.pi - 0.12, 0.12, 15)])
             k.loft(rings, "goldfoil", angle=30)
+            m = len(rings[0]) // 2
+            for r in (rings[0], rings[-1]):
+                k.tube([(p[0], p[1] - 0.0004, p[2]) for p in r[:m]], 0.0032, "goldfoil", n=8, smooth=False)
+            for j in (0, m - 1):
+                k.tube([r[j] for r in rings], 0.0032, "goldfoil", n=8, smooth=False)
+            for r in (rings[1], rings[3]):
+                k.tube([(p[0], p[1] + 0.0004, p[2]) for p in r[:m]], 0.0018, "goldfoil", n=6, smooth=False)
+            for r in (rings[0], rings[2], rings[-1]):
+                for j in (2, m - 3):
+                    p, mid = np.array(r[j]), np.array((r[j][0], y + 0.02, 0.0))
+                    d = (p - mid) / np.linalg.norm(p - mid)
+                    k.lathe([(0, 0), (0, 0.011), (0.0012, 0.011), (0.0012, 0)], tuple(p + d * 0.0004), tuple(d), "steel", n=18)
+                    k.bolt(tuple(p + d * 0.0014), tuple(d), 0.0042, washer=False)
 
     def turbo_single(self):
         """One large turbocharger over the clutch housing, fed by both banks."""

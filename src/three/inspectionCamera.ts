@@ -27,61 +27,49 @@ export function inspectionFrame(
 ) {
   const layers = layerWeights(lift);
   const cabinRise = 0.72 * layers.cabin;
-  // A high rear-quarter view looks over the seat back into the wheel, dash
-  // and pedal box, instead of placing the near plane against the headrest.
   const cockpit = cockpitLayout(car, body, shape);
-  if (preset === "cockpit")
+  // From the driver's shoulder, inside the cage: wheel, displays, switches and
+  // the pedals beyond.
+  if (preset === "cockpit") {
+    const [x, y, z] = cockpit.wheel;
+    const frame = cockpit.prototype
+      ? { from: [-0.6, 0.36, 0.17], at: [0.1, -0.03, -0.05], fov: 62 }
+      : { from: [-0.52, 0.33, 0.36], at: [0.12, -0.03, 0.14], fov: 66 };
+    // Low roofs have the cage just above the driver's eyes: stay under it.
+    const at = x + frame.from[0];
+    const roof = body.topAt((body.spec.length / 2 - at) / body.spec.length) - 0.23;
+    const eye = cockpit.prototype ? y + frame.from[1] : Math.min(y + frame.from[1], roof);
     return {
-      position: [
-        cockpit.wheel[0] - 0.95,
-        cockpit.wheel[1] + 0.78 + cabinRise,
-        cockpit.z + 0.86,
-      ] as V3,
-      target: [
-        cockpit.wheel[0],
-        cockpit.wheel[1] + cabinRise,
-        cockpit.wheel[2],
-      ] as V3,
-      fov: 46,
-    };
-  if (preset === "pedals" && cockpit.prototype) {
-    // The prototype tub has opaque sidewalls: inspect from inside the
-    // footwell, below the wheel, and follow the cabin as it lifts.
-    const roof = body.x(shape.cockpit.roof);
-    return {
-      position: [roof + 0.3, 0.34 + cabinRise, cockpit.z + 0.1] as V3,
-      target: [roof + 0.82, 0.15 + cabinRise, cockpit.z] as V3,
-      fov: 60,
+      position: [at, eye + cabinRise, z + frame.from[2]] as V3,
+      target: [x + frame.at[0], y + frame.at[1] + cabinRise, z + frame.at[2]] as V3,
+      fov: frame.fov,
     };
   }
-  if (preset === "pedals")
-    // The wider GT cabin permits a view over the sill into the footwell.
+  // Under the wheel, looking down the footwell. A prototype's is a closed
+  // carbon cell, so nothing outside it can see the pedals.
+  if (preset === "pedals") {
+    const [x, y, z] = cockpit.pedals;
     return {
-      position: [
-        cockpit.pedals[0] - 0.72,
-        cockpit.pedals[1] + 0.62 + cabinRise,
-        cockpit.z + 0.92,
-      ] as V3,
-      target: [
-        cockpit.pedals[0] + 0.02,
-        cockpit.pedals[1] + 0.1 + cabinRise,
-        cockpit.z + 0.02,
-      ] as V3,
-      fov: 48,
+      position: [x - 0.34, y + 0.27 + cabinRise, z + 0.02] as V3,
+      target: [x + 0.06, y + 0.06 + cabinRise, z] as V3,
+      fov: 62,
     };
+  }
+  // Ahead of the front corner and level with the wheel arch: disc, upright,
+  // arms and spring all show, and the cage stays behind them.
   if (preset === "running")
     return {
       position: [
-        body.frontX + 0.65,
-        1.02 + 0.05 * layers.bodywork,
-        0.32 + 0.35 * layers.cabin,
+        body.frontX + 1.05,
+        1.05 + 0.05 * layers.bodywork,
+        body.wheelZ + 0.1 + 0.35 * layers.cabin,
       ] as V3,
       target: [
-        body.frontX,
-        0.35 + 0.04 * layers.cabin,
-        body.wheelZ * 0.65 + 0.5 * layers.cabin,
+        body.frontX - 0.05,
+        0.36 + 0.04 * layers.cabin,
+        body.wheelZ * 0.6 + 0.5 * layers.cabin,
       ] as V3,
-      fov: 48,
+      fov: 36,
     };
   const engine = mechanicalLayout(car, body, shape).engineX;
   const engineRise = 0.5 * layers.cabin;

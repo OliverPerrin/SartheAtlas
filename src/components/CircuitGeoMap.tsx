@@ -103,7 +103,7 @@ export default function CircuitGeoMap(props: Props) {
   }, [props]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [photography, setPhotography] = useState(true);
+  const [photo, setPhoto] = useState(true);
   const [tilted, setTilted] = useState(true);
   const { pitLane, error: pitLaneFailed } = usePitLane();
   const pitFocused = props.pitFocused;
@@ -124,6 +124,8 @@ export default function CircuitGeoMap(props: Props) {
   const fontsReady = useFonts();
   // The chase cam is the same drone as the home page lap.
   const chasing = props.cam === "follow";
+  // From the road only the measured ground makes sense: a printed map is for looking down on.
+  const photography = photo || chasing;
   const phase = usePhase();
   /** The scanned circuit, once it stands in the map: flat drawings step aside. */
   const model = useRef<MapScene | null>(null);
@@ -857,21 +859,23 @@ export default function CircuitGeoMap(props: Props) {
         >
           <Flag size={17} />
         </RailButton>
-        <details className="stage-layers">
-          <summary aria-label="Map layers" title="Map layers">
-            <Layers size={18} />
-          </summary>
-          <div>
-            <div className="seg small full" role="group" aria-label="Base map">
-              <button aria-pressed={photography} onClick={() => setPhotography(true)}>
-                Aerial photo
-              </button>
-              <button aria-pressed={!photography} onClick={() => setPhotography(false)}>
-                IGN map
-              </button>
+        {!chasing && (
+          <details className="stage-layers">
+            <summary aria-label="Map layers" title="Map layers">
+              <Layers size={18} />
+            </summary>
+            <div>
+              <div className="seg small full" role="group" aria-label="Base map">
+                <button aria-pressed={photography} onClick={() => setPhoto(true)}>
+                  Aerial photo
+                </button>
+                <button aria-pressed={!photography} onClick={() => setPhoto(false)}>
+                  IGN map
+                </button>
+              </div>
             </div>
-          </div>
-        </details>
+          </details>
+        )}
       </div>
       {pitFocused && pitLane && (
         <div

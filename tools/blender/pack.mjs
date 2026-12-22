@@ -1,6 +1,6 @@
 // Compresses the raw arrays make.py writes into the GLB files the site ships:
 // positions as 16-bit, normals and baked occlusion as 8-bit and UVs as 16-bit
-// integers (KHR_mesh_quantization), then meshopt compression.
+// integers (KHR_mesh_quantization), then meshopt compression, then gzip.
 //
 // Nodes are named "part/material"; the app has its own material table. UVs are
 // kept only where a material needs them, and may tile: extras.uv holds
@@ -10,6 +10,7 @@
 //   node tools/blender/pack.mjs [--in tools/blender/.build] [--out public/models] [ids...]
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { MeshoptEncoder } from "meshoptimizer";
 
 const args = process.argv.slice(2);
@@ -148,6 +149,9 @@ mkdirSync(output, { recursive: true });
 for (const name of readdirSync(input).filter((f) => f.endsWith(".json") && existsSync(join(input, f.replace(/json$/, "bin")))).map((f) => f.slice(0, -5)).sort()) {
   if (ids.length && !ids.includes(name.split(".")[0])) continue;
   const { file, triangles } = pack(join(input, name));
-  writeFileSync(join(output, `${name}.glb`), file);
-  console.log(`${name.padEnd(18)} ${String(triangles).padStart(6)} triangles ${(file.byteLength / 1024).toFixed(0).padStart(5)} KB`);
+  // Meshopt leaves its streams for a general compressor to finish, and hosts do
+  // not compress .glb on the way out, so the file ships gzipped.
+  const zipped = gzipSync(file, { level: 9 });
+  writeFileSync(join(output, `${name}.glb.gz`), zipped);
+  console.log(`${name.padEnd(18)} ${String(triangles).padStart(6)} triangles ${(zipped.byteLength / 1024).toFixed(0).padStart(5)} KB`);
 }

@@ -8,9 +8,11 @@ Reviewed 2026-09-30. The site is not yet an exact-2026 replica collection.
 - Eighteen creator-hosted Sketchfab exterior references, linked and attributed in `src/data/references.ts`, with a public metadata snapshot in `src/data/modelMetadata.ts`. These are embeds only. The Ferrari reference is Project 212’s freely viewable public preview; its paid source files have not been acquired. An earlier Ferrari community upload was rejected after visual inspection showed broken duplicate cars. No mesh extraction, game ripping or local redistribution.
 - Reference years / variant caveats accompany every embed. Earlier GT3 bodywork cannot establish a 2026 LMGT3 Evo or its race livery.
 - Original team-inspired colour studies. No exact sponsor decals are claimed.
-- Circuit source geometry: OpenStreetMap via tobi/track-atlas, ODbL. See TRACK-ATTRIBUTION.md. Elevation and lap speed are not measured.
+- Circuit source geometry: OpenStreetMap via tobi/track-atlas, ODbL. See TRACK-ATTRIBUTION.md. Ground, trees and buildings: IGN LiDAR HD, BD ORTHO, BD TOPO and BD Forêt, Open Licence 2.0. Lap speed is modelled, not measured.
 
-- Home page scene: original Blender renders of the project's own cars, one picture per light, in `public/hero` (`tools/hero`). The place is a stand-in, not a survey.
+- Home page film: original Blender renders of the project's own cars on the scanned circuit, in `public/film` (`tools/film`). The places are real; the race, its order and its light are staged.
+- Engine, cockpit and suspension pictures: path-traced from the same models as the 3D view, in `public/stills` (`tools/blender/stills.py`).
+- Trees, wall tiles and ground grain: rendered from Poly Haven assets (CC0) by `tools/scenery`.
 - Moon: rendered from NASA's CGI Moon Kit maps, credited to NASA's Scientific Visualization Studio on the Sources page and in `THIRD_PARTY_NOTICES.md`. Its phase and path in the sky are not those of a particular race.
 
 ## Default detailed view
@@ -50,12 +52,6 @@ Marketplace labels are not proof of correct geometry or permission to serve down
 
 ## Circuit geography
 
-The default circuit view uses public IGN orthorectified aerial photography with
-locally generated RGE ALTI terrain tiles and BD TOPO building footprints. The
-driving study uses the same geographic alignment and a coarser ground grid.
-Invented villages, scattered trees, pit buildings and bridge geometry have been
-removed. Buildings with unknown heights remain flat footprints. Source licences,
-precision, tile manifest and ground-versus-road limits are documented in
-[CIRCUIT-DATA.md](CIRCUIT-DATA.md) and [the driving study](circuit-driving-study.md).
-The scale model fills mapped woods and hedges with trees and lights some windows after
-dark; both are decoration, described in CIRCUIT-DATA.md.
+Every view of the circuit draws one model, built by `tools/circuit-twin` from IGN's laser scan and
+aerial photograph. What is measured, what is fitted and what is decoration is set out in
+[CIRCUIT-DATA.md](CIRCUIT-DATA.md).

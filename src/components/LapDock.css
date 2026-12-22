@@ -185,7 +185,7 @@
   .dock-tools .btn span {
     display: inline;
   }
-  .dock-corners span:nth-child(3n) {
+  .dock-corners span.tight {
     display: none;
   }
 }

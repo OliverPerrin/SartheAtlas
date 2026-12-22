@@ -186,6 +186,9 @@
 :is(.entry-card, .model-card):is(:hover, :focus-visible) .study-image img {
   scale: 1.22;
 }
+.model-card:is(:hover, :focus-visible) .engine-image img {
+  scale: 1.08;
+}
 .entry-team {
   font-size: 14px;
   color: var(--muted);

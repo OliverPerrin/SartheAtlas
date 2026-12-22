@@ -98,12 +98,15 @@ export default function LapDock({
   const corners = useMemo(() => {
     const seen = new Set<string>();
     let last = -1;
+    let lastOnPhone = -1;
     return track.corners.flatMap((c) => {
       if (!namedCorners.includes(c.number) || seen.has(c.name)) return [];
       seen.add(c.name);
       const close = c.fraction - last < 0.022;
+      const tight = c.fraction - lastOnPhone < 0.07;
       if (!close) last = c.fraction;
-      return [{ ...c, close }];
+      if (!tight) lastOnPhone = c.fraction;
+      return [{ ...c, close, tight }];
     });
   }, [track]);
 
@@ -148,7 +151,7 @@ export default function LapDock({
           {corners.map((c) => (
             <span
               key={c.number}
-              className={`${corner === c.name ? "on" : ""}${c.close ? " close" : ""}`}
+              className={`${corner === c.name ? "on" : ""}${c.close ? " close" : ""}${c.tight ? " tight" : ""}`}
               style={{ left: `${c.fraction * 100}%` }}
             >
               {c.number}

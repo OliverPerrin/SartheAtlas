@@ -64,7 +64,9 @@ def build(car, spec, exhausts=(), detail=1.0):
         # Down behind the engine and along under the cabin floor.
         x, _, z = tips[0]
         run = min(z, 0.27)
-        path = [(flange - 0.2, 0.15, run), (flange - 0.42, 0.084, run), ((flange + x) / 2 - 0.1, 0.082, run)]
+        wall = lay["cockpit"]["pedals"][0] + 0.2
+        eng["merge"] = local((wall + 0.2, 0.15, 0.3))  # ahead of the firewall, not in the footwell
+        path = [(wall + 0.02, 0.09, run), (wall - 0.16, 0.082, run), ((flange + x) / 2 - 0.1, 0.082, run)]
         if x < c.rear + 0.3:
             path += [(c.rear + 0.5, 0.084, run), (c.rear + 0.1, 0.16, max(0.24, run))]
         elif z > 0.7:

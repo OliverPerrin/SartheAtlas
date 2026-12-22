@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { surfaces, SURFACE_GLSL } from "./surfaceDetail.ts";
+import type { Surface } from "./surfaceDetail.ts";
 
 /**
  * How each material named by the Blender kit looks in the app. Colours are the
@@ -15,7 +17,7 @@ export type Look = {
   /** Emission by day and after dark. */
   glow?: [number, number];
   opacity?: number;
-  pattern?: "twill" | "grille" | "cloth" | "crinkle" | "fins";
+  pattern?: "twill" | "aramid" | "grille" | "cloth" | "crinkle" | "fins";
   /** Cycles of the pattern per metre. */
   scale?: number;
   bump?: number;
@@ -25,46 +27,48 @@ export type Look = {
   env?: number;
   /** Strength of its sheen at a glancing angle, 1 by default. */
   spec?: number;
+  /** How its surface is worked, drawn in the shader (surfaceDetail.ts). */
+  finish?: Surface;
 };
 
 export const looks: Record<string, Look> = {
   glass: { color: "#1b2529", rough: 0.05, opacity: 0.5, shadow: false },
   frit: { color: "#08090b", rough: 0.12, coat: 1 },
   trim: { color: "#0f1113", rough: 0.55 },
-  carbon: { color: "#ffffff", rough: 0.6, coat: 0.05, coatRough: 0.2, env: 0.6, spec: 0.12, pattern: "twill", scale: 28 },
+  carbon: { color: "#ffffff", rough: 0.46, coat: 0.35, coatRough: 0.12, env: 0.7, spec: 0.35, pattern: "twill", scale: 20, finish: "lacquer" },
   dark: { color: "#050607", rough: 0.95, shadow: false },
   mesh: { color: "#ffffff", metal: 0.35, rough: 0.5, pattern: "grille", scale: 60, shadow: false },
-  chrome: { color: "#c9ced4", metal: 1, rough: 0.14 },
-  steel: { color: "#a4a9ae", metal: 1, rough: 0.32 },
-  alloy: { color: "#b9bec2", metal: 1, rough: 0.4 },
-  cast: { color: "#8f9396", metal: 0.85, rough: 0.6, pattern: "crinkle", scale: 24, bump: 0.35 },
-  magnesium: { color: "#77756a", metal: 0.75, rough: 0.58, pattern: "crinkle", scale: 24, bump: 0.35 },
-  titanium: { color: "#8d8177", metal: 1, rough: 0.34 },
-  exhaust: { color: "#a98264", metal: 1, rough: 0.32 },
-  inconel: { color: "#8a6a55", metal: 1, rough: 0.38 },
-  gold: { color: "#d9a441", metal: 1, rough: 0.3 },
-  foil: { color: "#c6c9cc", metal: 1, rough: 0.34, pattern: "crinkle", scale: 14, bump: 1.6 },
-  goldfoil: { color: "#d8a94c", metal: 1, rough: 0.34, pattern: "crinkle", scale: 14, bump: 1.6 },
-  anodised_blue: { color: "#1f4fc4", metal: 0.95, rough: 0.28 },
-  anodised_red: { color: "#c0202a", metal: 0.95, rough: 0.28 },
-  anodised_black: { color: "#1b1d20", metal: 0.9, rough: 0.35 },
-  silicone_blue: { color: "#1846a8", rough: 0.42, coat: 0.25 },
-  silicone_black: { color: "#141517", rough: 0.45, coat: 0.25 },
-  rubber: { color: "#131416", rough: 0.85 },
+  chrome: { color: "#c9ced4", metal: 1, rough: 0.12, finish: "machined" },
+  steel: { color: "#a9adb1", metal: 1, rough: 0.32, finish: "machined" },
+  alloy: { color: "#c0c4c7", metal: 1, rough: 0.34, finish: "machined" },
+  cast: { color: "#a6a9ab", metal: 0.85, rough: 0.56, finish: "cast" },
+  magnesium: { color: "#7d7a71", metal: 0.8, rough: 0.58, finish: "cast" },
+  titanium: { color: "#b3ada6", metal: 1, rough: 0.28, finish: "warm" },
+  exhaust: { color: "#b9b3aa", metal: 1, rough: 0.26, finish: "hot" },
+  inconel: { color: "#9d958c", metal: 1, rough: 0.36, finish: "hot" },
+  gold: { color: "#b58a4a", metal: 0.95, rough: 0.3, finish: "machined" },
+  foil: { color: "#cdcfd1", metal: 1, rough: 0.24, finish: "foil" },
+  goldfoil: { color: "#cda866", metal: 1, rough: 0.24, finish: "foil" },
+  anodised_blue: { color: "#234a9c", metal: 0.95, rough: 0.3, finish: "machined" },
+  anodised_red: { color: "#9c2228", metal: 0.95, rough: 0.3, finish: "machined" },
+  anodised_black: { color: "#212326", metal: 0.9, rough: 0.36, finish: "machined" },
+  silicone_blue: { color: "#1b3f86", rough: 0.42, coat: 0.2, finish: "soft" },
+  silicone_black: { color: "#17181a", rough: 0.45, coat: 0.2, finish: "soft" },
+  rubber: { color: "#17181a", rough: 0.8, finish: "soft" },
   braid: { color: "#5d6165", metal: 0.6, rough: 0.55, pattern: "cloth", scale: 120, bump: 0.6 },
-  plastic: { color: "#16181a", rough: 0.42 },
-  heads: { color: "#a6231d", rough: 0.5, pattern: "crinkle", scale: 40, bump: 0.7 },
-  white: { color: "#e9eaea", rough: 0.4, coat: 0.3 },
-  cage: { color: "#dcdee0", rough: 0.38, coat: 0.4 },
-  red: { color: "#c81a1f", rough: 0.45 },
-  yellow: { color: "#e8b012", rough: 0.45 },
-  orange: { color: "#e8641a", rough: 0.45 },
+  plastic: { color: "#1b1c1f", rough: 0.42, finish: "soft" },
+  heads: { color: "#86201b", rough: 0.46, finish: "crackle" },
+  white: { color: "#b1b3b5", rough: 0.42, coat: 0.25, finish: "paint" },
+  cage: { color: "#9a9da1", rough: 0.4, coat: 0.3, finish: "paint" },
+  red: { color: "#a4211f", rough: 0.42, finish: "paint" },
+  yellow: { color: "#c89a24", rough: 0.45, finish: "paint" },
+  orange: { color: "#cc5a1b", rough: 0.45, finish: "paint" },
   green: { color: "#1f9a4a", rough: 0.45 },
   blue: { color: "#1f56c0", rough: 0.45 },
   wire: { color: "#26282b", rough: 0.6 },
-  hv: { color: "#f07818", rough: 0.42 },
+  hv: { color: "#d9691c", rough: 0.44, finish: "soft" },
   board: { color: "#9b7748", rough: 0.85 },
-  kevlar: { color: "#b58d3a", rough: 0.6, coat: 0.3, pattern: "cloth", scale: 60, bump: 0.7 },
+  kevlar: { color: "#ffffff", rough: 0.5, coat: 0.35, coatRough: 0.25, pattern: "aramid", scale: 38 },
   fins: { color: "#4c5054", metal: 0.7, rough: 0.6, pattern: "fins", scale: 90, bump: 0.8 },
   water: { color: "#1f5fae", rough: 0.35, coat: 0.4 },
   cutface: { color: "#b3261c", rough: 0.55 },
@@ -83,10 +87,10 @@ export const looks: Record<string, Look> = {
   rim: { color: "#2a2c30", metal: 0.85, rough: 0.32, coat: 0.3 },
   rim_dark: { color: "#1c1e21", metal: 0.7, rough: 0.42 },
   nut: { color: "#b3202a", metal: 0.95, rough: 0.28 },
-  disc: { color: "#8f9296", metal: 1, rough: 0.36 },
+  disc: { color: "#a3a6a9", metal: 1, rough: 0.34, finish: "machined" },
   carbon_disc: { color: "#33353a", metal: 0.25, rough: 0.5 },
   bell: { color: "#24262a", metal: 0.85, rough: 0.38 },
-  caliper: { color: "#b01c22", metal: 0.25, rough: 0.34, coat: 0.6 },
+  caliper: { color: "#96201f", metal: 0.1, rough: 0.34, coat: 0.5, finish: "paint" },
   pad: { color: "#2c2a27", rough: 0.85 },
   fabric: { color: "#1b1c1f", rough: 0.95, pattern: "cloth", scale: 80, bump: 0.5, sheen: 0.4 },
   suede: { color: "#17181b", rough: 1, sheen: 0.7 },
@@ -120,7 +124,7 @@ function pattern(kind: NonNullable<Look["pattern"]>): Pattern {
   const known = patterns.get(kind);
   if (known) return known;
   let made: Pattern;
-  if (kind === "twill") {
+  if (kind === "twill" || kind === "aramid") {
     // 2 x 2 twill: each tow passes over two and under two, one step on per row.
     const map = canvas(256, (c, n) => {
       const cells = 8,
@@ -131,7 +135,10 @@ function pattern(kind: NonNullable<Look["pattern"]>): Pattern {
           const g = warp
             ? c.createLinearGradient(x * w, 0, (x + 1) * w, 0)
             : c.createLinearGradient(0, y * w, 0, (y + 1) * w);
-          const [edge, mid] = warp ? ["#1c1d1e", "#353638"] : ["#0e0f10", "#1f2021"];
+          // Aramid is woven in with the carbon, as in a crash-tested tank skin.
+          const [edge, mid] = warp
+            ? kind === "aramid" ? ["#54421f", "#846a3a"] : ["#1c1d1e", "#3b3c3f"]
+            : ["#0c0d0e", "#1c1d1e"];
           g.addColorStop(0, edge);
           g.addColorStop(0.5, mid);
           g.addColorStop(1, edge);
@@ -245,11 +252,18 @@ export function patternFor(look: Look): Pattern {
  * reflections in creases and cavities, which image-based lighting alone
  * leaves glowing. `inside` darkens the back of thin bodywork to bare carbon.
  */
-export function bakedOcclusion(inside = false) {
+export function bakedOcclusion(inside = false, surface?: Surface) {
+  const worked = surface && surfaces[surface];
   const patch = (shader: { vertexShader: string; fragmentShader: string }) => {
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute float _ao;\nvarying float vBaked;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBaked = _ao;");
+      .replace("#include <common>", "#include <common>\nattribute float _ao;\nvarying float vBaked;\nvarying vec3 vPlace;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvBaked = _ao;\nvPlace = position;");
+    if (worked)
+      shader.fragmentShader = shader.fragmentShader
+        .replace("#include <common>", `#include <common>\nvarying vec3 vPlace;\n${SURFACE_GLSL}`)
+        // The colour is worked out once the baked shade is known; the rest follows from it.
+        .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\n${worked.colour}`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${worked.relief}`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vBaked;")
       .replace(
@@ -270,7 +284,7 @@ export function bakedOcclusion(inside = false) {
         #endif`,
       );
   };
-  return { onBeforeCompile: patch, customProgramCacheKey: () => `baked-${inside}` };
+  return { onBeforeCompile: patch, customProgramCacheKey: () => `baked-${inside}-${surface ?? ""}` };
 }
 
 /**
@@ -288,5 +302,14 @@ export const ghostShell = {
   customProgramCacheKey: () => "ghost-shell",
 };
 
-export const occluded = bakedOcclusion();
+const worked = new Map<string, ReturnType<typeof bakedOcclusion>>();
+
+/** The shader changes for a look: baked shade, and how its surface is worked. */
+export function surfaceOf(look: Look) {
+  const key = look.finish ?? "";
+  let made = worked.get(key);
+  if (!made) worked.set(key, (made = bakedOcclusion(false, look.finish)));
+  return made;
+}
+
 export const occludedShell = bakedOcclusion(true);
