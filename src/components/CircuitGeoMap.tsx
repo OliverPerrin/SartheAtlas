@@ -107,6 +107,8 @@ const hourTints: Record<Phase, { colour: string; photo: number }> = {
 };
 /** Panels along the foot of the page, as in the stylesheets. */
 const phoneLayout = () => matchMedia("(max-width: 820px)").matches;
+/** Degrees, when the map is tilted. */
+const TILT = 46;
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 function geoAt(track: TrackGeo, fraction: number): [number, number] {
   const p = pointAt(track, fraction);
@@ -278,17 +280,18 @@ export default function CircuitGeoMap(props: Props) {
     framePit(0);
   }, [pitLane, onMapFocus, framePit]);
   const inspectPit = useRef(inspectPitLane);
-  const aimPit = useRef(framePit);
+  const aimPit = useRef(() => {});
   useLayoutEffect(() => {
     inspectPit.current = inspectPitLane;
-    aimPit.current = framePit;
-  }, [inspectPitLane, framePit]);
+    // The tilt asked for, not the one a running move has reached.
+    aimPit.current = () => framePit(tilted ? TILT : 0);
+  }, [inspectPitLane, framePit, tilted]);
   const inspectPitDetail = (part: "entry" | "lane" | "exit") => {
     if (!pitLane || !map.current) return;
     onMapFocus();
     minimizeAttribution(map.current);
     pitPart.current = part;
-    framePit(tilted ? 48 : 0);
+    framePit(tilted ? TILT : 0);
   };
 
   useEffect(() => {
@@ -694,7 +697,7 @@ export default function CircuitGeoMap(props: Props) {
         // height alone is only the browser's own bars coming and going.
         if (!turned) return;
         if (p.activeCorner) showCorner.current();
-        else aimPit.current(m.getPitch());
+        else aimPit.current();
       }, 250);
     });
     observer.observe(host.current);
@@ -882,7 +885,7 @@ export default function CircuitGeoMap(props: Props) {
       "visibility",
       buildingsVisible ? "visible" : "none",
     );
-    const targetPitch = tilted ? 46 : 0;
+    const targetPitch = tilted ? TILT : 0;
     if (
       latest.current.cam !== "follow" &&
       Math.abs(m.getPitch() - targetPitch) > 0.05
