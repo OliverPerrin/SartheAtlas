@@ -26,6 +26,7 @@ from mathutils import Matrix, Quaternion, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import dress  # noqa: E402
+import drive  # noqa: E402
 import place  # noqa: E402
 from shade import smooth  # noqa: E402
 from shots import FPS, SECONDS, SHOTS  # noqa: E402
@@ -53,70 +54,8 @@ LAPS = json.load(open(f"{ASSETS}/laps.json"))
 tex = f"{ASSETS}/tex"
 
 
-# ---------------------------------------------------------------- where the cars are
-class Line:
-    """The driving line, and one class of car on it."""
-
-    def __init__(self, laps):
-        self.length = laps["length"]
-        self.x, self.z = np.array(laps["x"]), np.array(laps["z"])
-        self.n = len(self.x)
-        # Its place across the scanned road, which has its own middle.
-        s = np.arange(self.n) / self.n * circuit.length
-        i = circuit.index(s)
-        c, d = place.between(circuit.middle, i), place.between(circuit.side, i)
-        self.offset = place.soften(((self.x - c[:, 0]) * d[:, 0] + (self.z - c[:, 1]) * d[:, 1])[:, None], 1.5)[:, 0]
-        self.cars = {k: {q: np.array(v) for q, v in car.items()} for k, car in laps["cars"].items()}
-
-    def off(self, s):
-        """Metres right of the road's middle, and never off the road."""
-        i = np.atleast_1d(np.asarray(s, float)) / circuit.length * self.n
-        o = place.between(self.offset[:, None], i)[:, 0]
-        e = place.between(circuit.edge, circuit.index(s))
-        return np.clip(o, -e[:, 0] + 1.1, e[:, 1] - 1.1)
-
-    def travel(self, cls, start, t):
-        """Metres round the lap `t` seconds after `start`."""
-        car = self.cars[cls]
-        grid = np.arange(self.n + 1) / self.n * circuit.length
-        lap = car["time"][-1]
-        t0 = np.interp(start % circuit.length, grid, car["time"])
-        now = t0 + t
-        return np.interp(now % lap, car["time"], grid) + np.floor(now / lap) * circuit.length + start // 1 * 0
-
-    def at(self, key, cls, s):
-        car = self.cars[cls][key][: self.n]
-        return float(place.between(car[:, None], np.atleast_1d(s / circuit.length * self.n))[0, 0])
-
-
-line = Line(LAPS)
+line = drive.Line(circuit, LAPS, place.between, place.soften)
 seconds = (np.arange(-1, START + FRAMES + 1)) / FPS  # one spare frame at each end, for blur
-
-
-def ride(cls, start, lane, wander):
-    """Place, heading, lean and wheel angle of a car at every frame."""
-    s = np.array([line.travel(cls, start, t) for t in seconds])
-    drift = lane + 0.12 * np.sin(seconds * 1.3 + wander)
-    e = place.between(circuit.edge, circuit.index(s))
-    o = np.clip(line.off(s) + drift, -e[:, 0] + 1.05, e[:, 1] - 1.05)
-    p = circuit.spot(s, o)
-    ahead = circuit.spot(s + 1.6, np.clip(line.off(s + 1.6) + drift, -e[:, 0] + 1.05, e[:, 1] - 1.05))
-    behind = circuit.spot(s - 1.6, np.clip(line.off(s - 1.6) + drift, -e[:, 0] + 1.05, e[:, 1] - 1.05))
-    way = ahead - behind
-    turn = np.unwrap(np.arctan2(way[:, 1], way[:, 0]))
-    climb = np.arctan2(way[:, 2], np.hypot(way[:, 0], way[:, 1]))
-    left, right = circuit.spot(s, o - 0.8), circuit.spot(s, o + 0.8)
-    bank = np.arctan2(left[:, 2] - right[:, 2], 1.6)
-    v = np.array([line.at("speed", cls, x) for x in s])
-    pull = np.gradient(v, seconds)
-    corner = v * np.gradient(turn, seconds)
-    shake = np.sin(seconds * 41 + wander * 7) * 0.4 + np.sin(seconds * 67 + wander * 3) * 0.3
-    return {
-        "s": s, "p": p + np.stack([0 * s, 0 * s, 0.004 * shake * np.minimum(v / 60, 1)], -1), "turn": turn,
-        "pitch": -climb - pull * 0.0009 + 0.0009 * shake,
-        "roll": -bank - corner * 0.0010 + 0.0008 * np.roll(shake, 3),
-        "v": v, "brake": np.array([line.at("brake", cls, x) for x in s]),
-    }
 
 
 # ---------------------------------------------------------------- the scene
@@ -130,7 +69,10 @@ garage, field = {}, []
 for i, (file, cls, start, lane) in enumerate(SHOT["cars"]):
     if file not in garage:
         garage[file] = dress.Car(f"{ASSETS}/cars/{file}.glb", file)
-    field.append((garage[file].place(), ride(cls, start, lane, i * 1.7)))
+    car = garage[file]
+    field.append((car.place(), drive.Ride(line, cls, start, lane, seconds, car.hubs, i, SHOT.get("room", 1.05))))
+    r = field[-1][1]
+    print(f"CAR {file} {r.v.min() * 3.6:.0f}-{r.v.max() * 3.6:.0f} km/h, {abs(r.side).max():.1f} g, kerb {r.kerbs * 1000:.0f} mm", flush=True)
 
 
 def curve(o, path, values, frames, action):
@@ -146,44 +88,46 @@ def curve(o, path, values, frames, action):
 frames = np.arange(-1, START + FRAMES + 1).astype(float)
 
 
+def moving(o):
+    action = bpy.data.actions.new(o.name)
+    o.animation_data_create().action = action
+    return action
+
+
 def animate(o, matrices):
     o.rotation_mode = "QUATERNION"
     q = [m.to_quaternion() for m in matrices]
     for a, b in zip(q, q[1:]):
         if a.dot(b) < 0:
             b.negate()
-    action = bpy.data.actions.new(o.name)
-    o.animation_data_create().action = action
+    action = moving(o)
     curve(o, "location", np.array([m.to_translation() for m in matrices]), frames, action)
     curve(o, "rotation_quaternion", np.array(q), frames, action)
 
 
 for (body, wheels), r in field:
-    poses = [
+    animate(body, [
         Matrix.Translation(p) @ Matrix.Rotation(turn, 4, "Z") @ Matrix.Rotation(pitch, 4, "Y") @ Matrix.Rotation(roll, 4, "X")
-        for p, turn, pitch, roll in zip(r["p"], r["turn"], r["pitch"], r["roll"])
-    ]
-    animate(body, poses)
-    # Fast wheels only have to look like a blur; more would alias.
-    rate = np.minimum(r["v"] / 0.35 / FPS, 2.1)
-    spin = np.cumsum(rate) + 0.7
-    bend = np.clip(np.gradient(r["turn"]) / np.maximum(np.gradient(r["s"]), 0.1) * 3.1 * 1.1, -0.3, 0.3)
-    for o, front, turning in wheels:
-        hub = o.location.copy()
-        rest = o.rotation_quaternion.copy() if o.rotation_mode == "QUATERNION" else o.rotation_euler.to_quaternion()
-        animate(o, [
-            Matrix.Translation(hub) @ (Matrix.Rotation(b if front else 0, 4, "Z") @ Matrix.Rotation(a if turning else 0, 4, "Y") @ rest.to_matrix().to_4x4())
-            for a, b in zip(spin, bend)
-        ])
+        for p, turn, pitch, roll in zip(r.p, r.turn, r.pitch, r.roll)
+    ])
+    for o, w, turning in wheels:
+        # Angles, not quaternions: at speed a wheel turns more than once between two frames.
+        o.rotation_mode = "XYZ"
+        action = moving(o)
+        hub = np.tile(np.array(o.location), (len(frames), 1))
+        hub[:, 2] += r.gap[w]
+        curve(o, "location", hub, frames, action)
+        still = np.zeros(len(frames))
+        curve(o, "rotation_euler", np.stack([still, r.spin[w] if turning else still, r.steer if w < 2 else still], -1), frames, action)
         o.cycles.use_motion_blur = True
-        o.cycles.motion_steps = 3 if turning else 1
+        o.cycles.motion_steps = 5 if turning else 1
 
 # ---------------------------------------------------------------- the camera
 cam = bpy.data.cameras.new("camera")
 eye = bpy.data.objects.new("camera", cam)
 COL.objects.link(eye)
 scene.camera = eye
-W, H = (720, 1280) if TALL else (1600, 900)
+W, H = (1080, 1920) if TALL else (2560, 1440)
 cam.sensor_fit = "VERTICAL"
 cam.sensor_height = 20.25
 cam.clip_start, cam.clip_end = 0.08, 20000
@@ -204,16 +148,22 @@ class View:
     def car(self, i, k, ahead=0.0, right=0.0, up=0.6):
         """A point fixed to a car at frame index k."""
         r = self.cars[i]
-        a = r["turn"][k]
-        return Vector(r["p"][k]) + Vector((math.cos(a) * ahead + math.sin(a) * right, math.sin(a) * ahead - math.cos(a) * right, up))
+        a = r.turn[k]
+        return Vector(r.p[k]) + Vector((math.cos(a) * ahead + math.sin(a) * right, math.sin(a) * ahead - math.cos(a) * right, up))
+
+    def glide(self, i, k, ahead=0.0, right=0.0, up=0.6):
+        """A point on the car's path: a camera there moves with the car, not with its springs."""
+        return Vector(self.cars[i].glide(k, ahead, right, up))
 
 
 view = View()
 matrices, lenses, focus = [], [], []
+hand = np.random.default_rng(5).normal(size=(3, len(seconds) + 80))
+hand = np.stack([0.8 * drive.run_soft(h, 9) * 5.6 + 0.2 * drive.run_soft(h, 1.6) * 2.4 for h in hand])[:, 40:-40]
 for k, t in enumerate(seconds):
     at, look, lens, sharp = SHOT["camera"](view, k, t / SECONDS)
-    shake = SHOT.get("shake", 1.0) / max(lens, 20) * 0.030
-    jitter = Vector((math.sin(t * 5.1) + 0.6 * math.sin(t * 11.3 + 1), math.sin(t * 4.3 + 2) + 0.6 * math.sin(t * 13.1), math.sin(t * 6.1 + 4) + 0.5 * math.sin(t * 9.7)))
+    shake = SHOT.get("shake", 1.0) / max(lens, 20) * 0.055
+    jitter = Vector(hand[:, k])
     way = (look - at).normalized() + jitter * shake
     matrices.append(Matrix.Translation(at) @ way.to_track_quat("-Z", "Y").to_matrix().to_4x4())
     lenses.append(lens)
@@ -228,11 +178,14 @@ cam.animation_data_create().action = action
 curve(cam, "lens", lens_mm[:, None], frames, action)
 curve(cam, "dof.focus_distance", np.array(focus)[:, None], frames, action)
 cam.dof.aperture_fstop = SHOT.get("stop", 4.0)
+# A sliding lens: the picture moves right by this part of its width, clear of the page's title.
+ASIDE = 0 if TALL else SHOT.get("aside", 0)
+cam.shift_x = -ASIDE * W / H
 
 views = []
 for m, l in list(zip(matrices, lens_mm))[:: 12]:
     way = -(m.to_3x3() @ Vector((0, 0, 1)))
-    half = math.atan(20.25 / 2 * (W / H) / l) * 1.15
+    half = math.atan(20.25 * (0.5 + abs(ASIDE)) * (W / H) / l) * 1.15
     views.append(((m.translation.x, m.translation.y), math.atan2(way.y, way.x), half))
 open_ = SHOT.get("clear")
 place.trees(circuit, f"{ASSETS}/trees.blend", views, SHOT.get("wood", 2600), (lambda x, y: open_(view, x, y)) if open_ else (lambda x, y: True))
@@ -268,7 +221,7 @@ c.caustics_reflective = c.caustics_refractive = False
 c.use_light_tree = True
 r.resolution_x, r.resolution_y, r.resolution_percentage = int(W * SCALE), int(H * SCALE), 100
 r.fps = FPS
-r.use_motion_blur, r.motion_blur_shutter = True, SHOT.get("shutter", 0.5)
+r.use_motion_blur, r.motion_blur_shutter = True, SHOT.get("shutter", 0.4)
 r.use_persistent_data = False  # keeping the scene between frames took 5 GB and doubled the time on a 16 GB Mac
 r.film_transparent = True  # the sky is saved on its own, so that haze can go in front of it
 layer = scene.view_layers[0]

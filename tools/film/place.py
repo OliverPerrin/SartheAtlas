@@ -12,6 +12,7 @@ import os
 
 import bpy
 import numpy as np
+from drive import KERB, KERBED
 from shade import Nodes, boxes, flat, lit, mesh, quads, smooth
 from twin import load
 
@@ -50,8 +51,8 @@ class Circuit:
         near = np.abs(self.across) < 9
         self.height = np.where(near, calm, soften(h, 0.8))
         pair = lambda key, k: road[key].reshape(-1, 2) / k
-        self.edge, self.kerb = soften(pair("edge", 20), 2), pair("kerb", 255)
-        self.reach, self.rail, self.fence = pair("reach", 7), soften(pair("rail", 6), 2.5), pair("fence", 30)
+        self.edge, self.kerb = soften(pair("edge", 20), 4), pair("kerb", 255)
+        self.reach, self.rail, self.fence = pair("reach", 7), soften(pair("rail", 6), 6), pair("fence", 30)
         t = info["tiles"]
         self.tiles = t
         self.ground = self.data["ground"]
@@ -157,24 +158,44 @@ def pure(photo):
 
 # ---------------------------------------------------------------- surfaces
 def asphalt(tex):
+    """Racing asphalt. Most of what it shows runs along the road, because at speed only that survives the blur."""
     n = Nodes("asphalt")
     uv = n.uv()
-    pos = n.position()
-    across = n.split(uv)[0]
+    across, along, _ = n.split(uv)
+    off = n.math("SUBTRACT", across, n.point("line"))
+    away = n.math("ABSOLUTE", off)
+    band = lambda middle, wide: n.math("EXPONENT", n.math("MULTIPLY", n.math("POWER", n.math("DIVIDE", n.math("SUBTRACT", away, middle), wide), 2.0), -1.0))
+    run = lambda x, y, detail=3, rough=0.55: n.noise(n.scaled(uv, x, y), 1.0, detail, rough)
+
+    # The stone and tar themselves: grain, blotches, lanes laid on different days.
     fine = n.scaled(uv, 0.42, 0.42)
-    d = n.image(f"{tex}/asphalt_track/Diffuse.jpg", fine)
-    base = n.mix(1.0, d.outputs[0], (3.0, 3.95, 4.5), "MULTIPLY")
-    # Repaired lanes, long seams, and rubber where the cars run.
-    patch = n.noise(n.scaled(uv, 0.22, 0.012), 1.0, 4)
-    base = n.mix(n.ramp(patch, [(0.35, 0.0), (0.7, 0.75)]), base, n.mix(1.0, base, (1.42, 1.42, 1.40), "MULTIPLY"))
-    streak = n.noise(n.scaled(uv, 1.7, 0.012), 1.0, 5)
-    lane = n.ramp(n.math("DIVIDE", n.math("ABSOLUTE", n.math("SUBTRACT", across, n.point("line"))), 4.0), [(0.0, 1.0), (0.35, 0.65), (0.9, 0.0)])
-    rubber = n.math("MULTIPLY", lane, n.ramp(streak, [(0.3, 0.35), (0.65, 0.9)]))
-    base = n.mix(rubber, base, (0.021, 0.021, 0.023))
+    grain = n.mix(1.0, n.image(f"{tex}/asphalt_track/Diffuse.jpg", fine).outputs[0], (61.0, 78.0, 84.0), "MULTIPLY")
+    base = n.mix(1.0, n.mix(0.75, (1.0, 1.0, 1.0), grain), (0.098, 0.099, 0.102), "MULTIPLY")
+    lanes = n.add("ShaderNodeTexBrick", {"Vector": n.add("ShaderNodeCombineXYZ", {"X": along, "Y": n.math("ADD", across, 1.95)}).outputs[0],
+                                         "Color1": (0.80, 0.80, 0.80, 1), "Color2": (1.16, 1.16, 1.15, 1), "Mortar": (0.42, 0.42, 0.43, 1),
+                                         "Scale": 1.0, "Mortar Size": 0.014, "Mortar Smooth": 0.4, "Brick Width": 74.0, "Row Height": 3.9}).outputs[0]
+    base = n.mix(1.0, base, lanes, "MULTIPLY")
+    for size, low, high in ((0.25, 0.86, 1.15), (6.5, 0.93, 1.07)):
+        base = n.mix(1.0, base, n.ramp(n.noise(uv, size, 3), [(0.3, low), (0.7, high)]), "MULTIPLY")
+
+    # Rubber: a dark band where everyone drives, two tracks in it, and single tyres that strayed.
+    wander = n.math("MULTIPLY_ADD", run(0.0, 0.015), 0.5, 0.75)
+    laid = n.math("ADD", n.math("MULTIPLY", band(0.0, 2.1), 0.42), n.math("MULTIPLY", band(0.84, 0.36), 0.42))
+    laid = n.math("MULTIPLY", laid, wander)
+    ribbons = n.math("MULTIPLY", n.ramp(run(3.4, 0.010, 2), [(0.44, 0.0), (0.62, 1.0)]), n.math("MULTIPLY_ADD", band(0.0, 3.4), 0.46, 0.05))
+    hair = n.math("MULTIPLY", n.ramp(run(17.0, 0.022, 2, 0.7), [(0.42, 0.0), (0.68, 1.0)]), n.math("MULTIPLY_ADD", band(0.0, 3.0), 0.26, 0.05))
+    rubber = n.math("MINIMUM", n.math("ADD", laid, n.math("ADD", ribbons, hair)), 0.92)
+    base = n.mix(rubber, base, (0.022, 0.022, 0.024))
+    # Crumbs of tyre collect where nobody drives.
+    crumbs = n.math("MULTIPLY", n.ramp(n.noise(uv, 34, 2, 0.6), [(0.66, 0.0), (0.70, 1.0)]), n.ramp(n.math("DIVIDE", away, 7.0), [(0.32, 0.0), (0.62, 0.8)]))
+    base = n.mix(crumbs, base, (0.018, 0.018, 0.019))
+
     rough = n.image(f"{tex}/asphalt_track/Rough.jpg", fine, True).outputs[0]
-    rough = n.math("MULTIPLY_ADD", rough, 0.35, n.math("MULTIPLY_ADD", rubber, -0.16, 0.52))
+    rough = n.math("MULTIPLY_ADD", rough, 0.22, n.math("MULTIPLY_ADD", rubber, -0.24, 0.60))
+    stones = n.add("ShaderNodeTexVoronoi", {"Vector": uv, "Scale": 95.0}).outputs["Distance"]
     normal = n.add("ShaderNodeNormalMap", {"Color": n.image(f"{tex}/asphalt_track/nor_gl.jpg", fine, True).outputs[0], "Strength": 0.7}, uv_map="UVMap")
-    big = n.add("ShaderNodeBump", {"Height": n.noise(pos, 0.7, 3), "Strength": 0.25, "Distance": 0.02, "Normal": normal.outputs[0]})
+    small = n.add("ShaderNodeBump", {"Height": stones, "Strength": 0.22, "Distance": 0.003, "Normal": normal.outputs[0]})
+    big = n.add("ShaderNodeBump", {"Height": n.noise(uv, 0.7, 3), "Strength": 0.2, "Distance": 0.02, "Normal": small.outputs[0]})
     return n.pbr(Base_Color=base, Roughness=rough, Normal=big.outputs[0], Specular_IOR_Level=0.5)
 
 
@@ -339,11 +360,11 @@ class Road:
         colours = {"red": (0.55, 0.03, 0.03), "yellow": (0.78, 0.55, 0.03), "green": (0.04, 0.26, 0.13), "blue": (0.03, 0.17, 0.52)}
         mats = {k: paint(f"kerb {k}", v, 0.35) for k, v in colours.items()}
         white = paint("kerb white", (0.74, 0.74, 0.72), 0.35)
-        profile = np.array([[-0.02, -0.03], [0.0, 0.004], [0.12, 0.028], [0.55, 0.055], [1.0, 0.062], [1.1, 0.03], [1.14, -0.09]])
+        profile = KERB
         block = 1.25
         for w, side in ((0, -1), (1, 1)):
             stations = np.arange(math.ceil(self.s[0] / block), math.floor(self.s[-1] / block)) * block
-            on = between(c.kerb, c.index(stations + block / 2))[:, w] > 0.42
+            on = between(c.kerb, c.index(stations + block / 2))[:, w] > KERBED
             edge = np.interp(stations, self.s, self.edges[:, w])
             groups = {}
             run = 0

@@ -58,7 +58,7 @@ def bloom(light, white, amount):
     over = np.pad(np.minimum(light, white * 260), ((0, -h % 8), (0, -w % 8), (0, 0)), mode="edge")
     over = over * np.clip((over @ LUMA) / white - 0.75, 0, 1)[..., None]
     out = np.zeros_like(light)
-    for k, sigma, weight in ((2, 1.6, 0.42), (4, 4, 0.30), (8, 7, 0.18), (8, 18, 0.10)):
+    for k, sigma, weight in ((2, 1.0, 0.46), (4, 2.4, 0.30), (8, 4.5, 0.17), (8, 13, 0.07)):
         s = blur(shrink(over, k), sigma * w / 1600)
         big = zoom(s, (k, k, 1), order=1, grid_mode=True, mode="nearest")
         out += big[:h, :w] * weight
@@ -113,7 +113,7 @@ def picture(job):
     x = agx(light, look.get("contrast", 1.42), look.get("colour", 1.38))
     h, w = x.shape[:2]
     v, u = np.mgrid[-1:1:h * 1j, -1:1:w * 1j].astype(np.float32)
-    x = x * (1 - 0.13 * np.clip(u * u * 0.8 + v * v * 0.6 - 0.35, 0, 1))[..., None]
+    x = x * (1 - 0.07 * np.clip(u * u * 0.8 + v * v * 0.6 - 0.35, 0, 1))[..., None]
     rng = np.random.default_rng(int(path[-8:-4]))
     x = x + rng.normal(0, 0.0035, (h, w, 1)).astype(np.float32)
     Image.fromarray((np.clip(x, 0, 1) * 255 + 0.5).astype(np.uint8)).save(out)
@@ -127,11 +127,11 @@ LOOKS = {
     "chicane": {"key": (0.23, 0.22), "clear": 9000},
     "sunset": {"key": (0.15, 0.115), "clear": 3200, "bloom": 0.16, "tint": (1.08, 1.0, 0.86), "colour": 1.4, "contrast": 1.2, "eye": 0.1},
     "dusk": {"key": (0.09, 0.045), "clear": 3200, "bloom": 0.12, "colour": 1.1, "contrast": 1.2, "eye": 0.45},
-    "straight": {"key": (0.020, 0.026), "clear": 5000, "bloom": 0.12, "colour": 0.95, "eye": 0.22},
+    "straight": {"key": (0.030, 0.034), "clear": 5000, "bloom": 0.09, "colour": 0.95, "eye": 0.22},
     "floodlit": {"key": (0.095, 0.10), "clear": 5000, "bloom": 0.12, "colour": 1.15},
     "dawn": {"key": (0.08, 0.14), "clear": 900, "bloom": 0.14, "colour": 1.2, "contrast": 1.2, "eye": 0.4},
     "esses": {"key": (0.22, 0.24), "clear": 6000},
-    "flag": {"key": (0.24, 0.24), "clear": 9000},
+    "flag": {"key": (0.20, 0.21), "clear": 9000},
 }
 
 if __name__ == "__main__":

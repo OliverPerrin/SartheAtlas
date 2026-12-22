@@ -10,9 +10,11 @@ clock winds the film.
 | `shots.py` | The nine shots: place, hours, cars, camera |
 | `place.py` | The circuit around the camera, from the same model as the site (`public/data/twin`) |
 | `dress.py` | Cars, sky, floodlights, boards, people's things |
+| `drive.py` | How the cars move: line, drift, springs, wheels on the road, steering |
 | `film.py` | Renders the frames of one shot |
 | `grade.py` | Haze, glow, exposure and film look, from the rendered light |
-| `encode.py` | The film as AV1 and H.264, wide and upright, and a still of each shot |
+| `encode.py` | The film as AV1, HEVC and H.264, wide and upright, and a still of each shot |
+| `portraits.py`, `portraits_avif.py` | The studio pictures of all 62 entries (`public/studies`) |
 | `laps.mjs`, `boards.py`, `export-car.js` | Make the assets below |
 | `moon.py` | The site's moon, from NASA's maps |
 
@@ -38,7 +40,32 @@ python tools/film/grade.py <light> <pictures>
 python tools/film/encode.py <pictures> public/film
 ```
 
-A frame takes about ten seconds on an M5, so the 972 of them take most of three hours. Frames that
-exist are skipped: stop and start as you like. `--frames 0,53,107 --scale 0.5` gives a quick look at
-a shot. After changing a shot, check its still and its place in the upright picture (`STILL` and
-`ACROSS` in `encode.py`), and keep the hours in `src/data/raceFilm.ts` the same as in `shots.py`.
+Frames are 2560 by 1440 and take about 22 seconds on an M5, so the 972 of them take some six hours.
+Frames that exist are skipped: stop and start as you like. `--frames 0,53,107 --scale 0.25` gives a
+quick look at a shot. After changing a shot, check its still and its place in the upright picture
+(`STILL` and `ACROSS` in `encode.py`), and keep the hours in `src/data/raceFilm.ts` the same as in
+`shots.py`.
+
+## How the cars move
+
+The path of a car is its line round the lap at the lap model's speed. `drive.py` puts the car on it
+the way a car sits on a road:
+
+- The nose points a little into the corner, by what the tyres need for the cornering force.
+- The body rolls outwards, squats and dives on springs. The road moves the wheels, and little of
+  that reaches the body.
+- Each wheel stands on the road under it, turns by the distance it covers, and the front pair
+  steers by the radius of the corner.
+- Cameras that ride along follow the path and not the springs, so the car moves in the picture.
+
+The road itself is the laser scan with the gaps under its bridges closed (`decks` in
+`tools/circuit-twin/src/lap.rs`).
+
+## The studio pictures
+
+```sh
+Blender -b --factory-startup -P tools/film/portraits.py -- <cars> <pictures> ferrari-50 --views front,side,wide
+python tools/film/portraits_avif.py <pictures> public/studies
+```
+
+`<cars>` holds the cars as saved by `export-car.js`. The side view has no floor, for lists.

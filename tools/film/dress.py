@@ -11,6 +11,7 @@ LOOK = {  # roughness, metal, coat
     "shell": (0.32, 0.12, 1.0), "carbon": (0.42, 0.0, 0.6), "tyre": (0.82, 0, 0), "sidewall": (0.72, 0, 0), "frit": (0.12, 0, 0),
 }
 BEAM = (0.86, 0.93, 1.0)
+SPILL = {"lamp_rear": 0.10, "lamp_front": 0.25}
 WARM = (1.0, 0.90, 0.66)  # the class colour of LMGT3 lamps is yellow by the rules
 
 
@@ -33,10 +34,32 @@ class Car:
                 if m and m.name not in done:
                     done[m.name] = 1
                     self.dress(m, m.name.split(".")[0])
+        self.rims()
         front = [o for o in self.parts if o.name.split(".")[0] == "lights__lamp_front"]
         points = np.concatenate([[(o.matrix_world @ v.co)[:] for v in o.data.vertices] for o in front])
         self.heads = [Vector(points[points[:, 1] * side > 0].mean(0)) for side in (-1, 1)]
         self.beams = []
+
+    def rims(self):
+        """The four hubs, and the parts that turn or steer with each: (which wheel, whether it spins)."""
+        self.corner = {}
+        for o in self.parts:
+            kind = o.name.split("__")[0]
+            if o.type != "MESH" or kind not in ("wheel", "brakes"):
+                continue
+            at = o.matrix_world.to_translation()
+            self.corner[o.name] = ((0 if at.x > 0 else 2) + (0 if at.y > 0 else 1), kind == "wheel" or any(w in o.name for w in ("bell", "carbon_disc")))
+            # Any turn or size the part came with goes into its shape, so that its own angles start at nought.
+            o.data = o.data.copy()
+            o.data.transform(Matrix.Translation(-at) @ o.matrix_world)
+            o.parent = None
+            o.matrix_world = Matrix.Translation(at)
+        bpy.context.view_layer.update()
+        self.hubs = [None] * 4
+        for o in self.parts:
+            if o.name in self.corner and o.name.startswith("wheel"):
+                w = self.corner[o.name][0]
+                self.hubs[w] = tuple(o.matrix_world.to_translation())
 
     def dress(self, m, name):
         b = next((x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED"), None)
@@ -49,6 +72,13 @@ class Car:
             b.inputs["Coat Roughness"].default_value = 0.03
         if name == "carbon":
             base.default_value = (0.018, 0.019, 0.021, 1)
+        if name in ("sidewall", "tyre") and base.links:
+            # Rubber that has run a few stints: grey dust on the shoulder, no bright rings.
+            wall = m.node_tree.nodes.new("ShaderNodeMix")
+            wall.data_type, wall.blend_type = "RGBA", "MULTIPLY"
+            wall.inputs[0].default_value, wall.inputs[7].default_value = 1, (0.42, 0.41, 0.40, 1) if name == "sidewall" else (0.8, 0.8, 0.8, 1)
+            m.node_tree.links.new(base.links[0].from_socket, wall.inputs[6])
+            m.node_tree.links.new(wall.outputs[2], base)
         if name == "mesh":
             base.default_value = (0.02, 0.021, 0.023, 1)
         if name in ("glass", "lens"):
@@ -59,11 +89,19 @@ class Car:
             b.inputs["Emission Color"].default_value = {
                 "lamp_front": (*(WARM if self.gt else BEAM), 1), "lamp_rear": (1.0, 0.012, 0.03, 1), "amber": (1, 0.45, 0.04, 1), "carbon_disc": (1.0, 0.16, 0.02, 1),
             }[name]
-            b.inputs["Emission Strength"].default_value = 0
-            self.lamps.setdefault(name, []).append(b)
+            # What the camera sees of a lamp and what the lamp throws on the road are set apart.
+            new, link = m.node_tree.nodes.new, m.node_tree.links.new
+            path, power, spill = new("ShaderNodeLightPath"), new("ShaderNodeMath"), new("ShaderNodeMapRange")
+            spill.inputs["To Min"].default_value, spill.inputs["To Max"].default_value = SPILL.get(name, 1.0), 1.0
+            power.operation = "MULTIPLY"
+            link(path.outputs["Is Camera Ray"], spill.inputs["Value"])
+            link(spill.outputs[0], power.inputs[0])
+            link(power.outputs[0], b.inputs["Emission Strength"])
+            power.inputs[1].default_value = 0
+            self.lamps.setdefault(name, []).append(power.inputs[1])
 
     def place(self):
-        """Another car of this design: its body, and each wheel with (is front, turns)."""
+        """Another car of this design: its body, and each part of a wheel with (which wheel, spins)."""
         body = bpy.data.objects.new(self.name, None)
         bpy.context.scene.collection.objects.link(body)
         wheels = []
@@ -80,14 +118,11 @@ class Car:
             q.parent = body
             q.matrix_parent_inverse = Matrix()
             q.matrix_basis = world
-            kind = o.name.split("__")[0]
-            if kind == "wheel" or (kind == "brakes" and any(w in o.name for w in ("bell", "carbon_disc"))):
-                wheels.append((q, world.translation.x > 0, True))
-            elif kind == "brakes":
-                wheels.append((q, world.translation.x > 0, False))
+            if o.name in self.corner:
+                wheels.append((q, *self.corner[o.name]))
         self.used = True
         for head in self.heads:
-            for power, size, blend in ((1300, 62, 1.0), (5200, 16, 1.0)):
+            for power, size, blend in ((1100, 54, 1.0), (6400, 15, 1.0)):
                 d = bpy.data.lights.new("beam", "SPOT")
                 d.energy, d.spot_size, d.spot_blend, d.shadow_soft_size = power, math.radians(size), blend, 0.07
                 d.color = WARM if self.gt else BEAM
@@ -101,15 +136,15 @@ class Car:
     def light(self, field, k, dark):
         """Lamps burn all race; brakes glow and brake lights rise with the pedal."""
         mine = [r for (body, _), r in field if body.name.split(".")[0] == self.name]
-        brake = max((r["brake"][min(k, len(r["brake"]) - 1)] for r in mine), default=0)
+        brake = max((r.brake[min(k, len(r.brake) - 1)] for r in mine), default=0)
         for b in self.lamps.get("lamp_front", []):
-            b.inputs["Emission Strength"].default_value = 420
+            b.default_value = 420
         for b in self.lamps.get("lamp_rear", []):
-            b.inputs["Emission Strength"].default_value = 14 + 90 * brake + 0 * dark
+            b.default_value = (14 + 70 * brake) * (1 - 0.72 * dark)
         for b in self.lamps.get("carbon_disc", []):
-            b.inputs["Emission Strength"].default_value = 10 * brake ** 2
+            b.default_value = 10 * brake ** 2
         for d, power in self.beams:
-            d.energy = power
+            d.energy = power * (0.06 + 0.94 * dark)
 
 
 class Sky:
@@ -365,7 +400,8 @@ class Extras:
             o = bpy.data.objects.new("flood", d)
             o.matrix_world = Matrix.Translation(top + (look.to_3x3() @ Vector((0, 0, -0.4)))) @ look
             bpy.context.scene.collection.objects.link(o)
-            self.floods.append((d, power))
+            # No two lamps on a mast row burn quite alike.
+            self.floods.append((d, power * (0.85 + 0.3 * abs(math.sin(s * 12.9)))))
 
     def panels(self, side, stations, colour=(0.02, 1.0, 0.18)):
         """The marshals' light panels, green while the road is clear."""

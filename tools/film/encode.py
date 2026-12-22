@@ -2,8 +2,10 @@
 
   python tools/film/encode.py <png folder> [public/film] [--only wide|tall]
 
-Needs numpy, Pillow with AVIF, and ffmpeg with SVT-AV1 and x264. The upright
-film for phones is cut from the same frames; ACROSS says where, shot by shot.
+Needs numpy, Pillow with AVIF, and ffmpeg with SVT-AV1, x265 and x264. The
+upright film for phones is cut from the same frames; ACROSS says where, shot by
+shot. AV1 is the film most browsers play; HEVC is for Apple's without it, and
+H.264 for whatever is left.
 """
 import os
 import subprocess
@@ -16,7 +18,8 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 FPS, FRAMES = 24, 108
 ORDER = ["pits", "chicane", "sunset", "dusk", "straight", "floodlit", "dawn", "esses", "flag"]
-SIZE = {"wide": (1600, 900), "tall": (608, 900)}
+SIZE = {"wide": (2560, 1440), "tall": (972, 1440)}
+POSTER = {"wide": (1920, 1080), "tall": (972, 1440)}
 # Middle of the upright picture, from 0 (left) to 1, at even steps through the shot.
 ACROSS = {
     "pits": (0.47, 0.47, 0.48, 0.5, 0.53),
@@ -29,6 +32,7 @@ ACROSS = {
     "esses": (0.52, 0.5, 0.52, 0.48, 0.5, 0.42),
     "flag": (0.47, 0.47, 0.48, 0.46, 0.48, 0.5),
 }
+CRF = {"wide": ("35", "25", "23"), "tall": ("35", "25", "24")}
 # The frame that stands for the shot while the film loads.
 STILL = {"pits": 72, "chicane": 24, "sunset": 60, "dusk": 72, "straight": 60, "floodlit": 40, "dawn": 40, "esses": 84, "flag": 78}
 
@@ -54,11 +58,12 @@ def film(look):
     base = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-",
             "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
             "-force_key_frames", keys, "-movflags", "+faststart", "-an"]
-    crf = {"wide": ("39", "27"), "tall": ("37", "26")}[look]
-    outs = [
-        ["-c:v", "libsvtav1", "-preset", "4", "-crf", crf[0], "-pix_fmt", "yuv420p10le", f"{target}/race-{look}.av1.mp4"],
-        ["-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-crf", crf[1], "-pix_fmt", "yuv420p", f"{target}/race-{look}.mp4"],
-    ]
+    # A little grain is laid back on by the AV1 player: it costs nothing and hides banding.
+    av1 = ["-c:v", "libsvtav1", "-preset", "3", "-crf", CRF[look][0], "-svtav1-params", "tune=0:film-grain=5:film-grain-denoise=0", "-pix_fmt", "yuv420p10le"]
+    hevc = ["-c:v", "libx265", "-preset", "slow", "-crf", CRF[look][1], "-x265-params", "log-level=error:open-gop=0", "-tag:v", "hvc1", "-pix_fmt", "yuv420p10le"]
+    h264 = ["-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-crf", CRF[look][2], "-pix_fmt", "yuv420p"]
+    outs = [av1 + [f"{target}/race-{look}.av1.mp4"], hevc + [f"{target}/race-{look}.hevc.mp4"],
+            ["-vf", "scale=-2:1080:flags=lanczos:out_color_matrix=bt709:out_range=tv"] * (look == "wide") + h264 + [f"{target}/race-{look}.mp4"]]
     runs = [subprocess.Popen(base + out, stdin=subprocess.PIPE) for out in outs]
     jobs = [(shot, f) for shot in ORDER for f in range(FRAMES)]
     with ThreadPoolExecutor(4) as pool:
@@ -71,7 +76,7 @@ def film(look):
         if run.wait():
             sys.exit("ffmpeg failed")
     for shot in ORDER:
-        cut(shot, STILL[shot], look).save(f"{target}/{shot}-{look}.avif", quality=58, speed=3)
+        cut(shot, STILL[shot], look).resize(POSTER[look], Image.LANCZOS).save(f"{target}/{shot}-{look}.avif", quality=58, speed=3)
 
 
 if __name__ == "__main__":
