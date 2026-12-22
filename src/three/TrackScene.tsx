@@ -17,7 +17,7 @@ import { clamp, darkness, mix, smooth, sunHeight } from "../data/sky.ts";
 import { lapTargets } from "../data/track.ts";
 import { pointAt } from "../data/trackGeo.ts";
 import type { TrackGeo } from "../data/trackGeo.ts";
-import { createPins, settlePins } from "../components/cornerPins.ts";
+import { createPins, settlePins, settlePlates } from "../components/cornerPins.ts";
 import { createDroneRig, droneCast } from "../components/droneRig.ts";
 import { fitLap, lapFrame } from "../components/frameTrack.ts";
 import { speedRGB } from "../components/speedColour.ts";
@@ -362,6 +362,7 @@ function Model({
         props.activeCorner,
         { right: size.width > 1180 ? size.width - 300 : size.width - 6, names: size.width > 700 || distance < 4000 },
       );
+      const plates: Parameters<typeof settlePlates>[0] = [];
       signs.plates.forEach((element, i) => {
         const state = scratch.states[i];
         const at = props.visible[classOrder[i]] ? project(state.x, state.y ?? 0, state.z) : null;
@@ -369,6 +370,7 @@ function Model({
         element.classList.toggle("followed", classOrder[i] === props.follow);
         element.classList.toggle("close", distance < 2000);
         if (!at) return;
+        plates.push({ element, at });
         element.style.transform = `translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px)`;
         const way = state.heading - turn;
         element.style.setProperty(
@@ -376,6 +378,7 @@ function Model({
           `${(Math.atan2(Math.sin(way) * lean, Math.cos(way)) + Math.PI / 2).toFixed(3)}rad`,
         );
       });
+      settlePlates(plates, signs.pins);
     }
     if (now - e.lastTick > 100 || !props.playing) {
       e.lastTick = now;

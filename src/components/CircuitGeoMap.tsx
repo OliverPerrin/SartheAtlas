@@ -28,7 +28,7 @@ import type { Phase } from "../data/racePhase.ts";
 import { usePitLane } from "../data/pitLane.ts";
 import { lapGaps } from "../data/lapGaps.ts";
 import type { CamMode, ColorMode, Tick } from "../three/TrackScene.tsx";
-import { createPins, settlePins } from "./cornerPins.ts";
+import { createPins, settlePins, settlePlates } from "./cornerPins.ts";
 import type { Pin } from "./cornerPins.ts";
 import { speedColour } from "./speedColour.ts";
 import { frameTrack, lapFrame } from "./frameTrack.ts";
@@ -105,6 +105,8 @@ const hourTints: Record<Phase, { colour: string; photo: number }> = {
   night: { colour: "#0c1a58", photo: 0.55 },
   dawn: { colour: "#4a3358", photo: 0.8 },
 };
+/** Panels along the foot of the page, as in the stylesheets. */
+const phoneLayout = () => matchMedia("(max-width: 820px)").matches;
 const EMPTY: FeatureCollection = { type: "FeatureCollection", features: [] };
 function geoAt(track: TrackGeo, fraction: number): [number, number] {
   const p = pointAt(track, fraction);
@@ -219,12 +221,13 @@ export default function CircuitGeoMap(props: Props) {
     pitInspection.current = true;
     setTilted(false);
     map.current.setPitch(0);
+    // Panels leave a phone a wide, low gap, so the lane lies on its side there.
+    const narrow = phoneLayout();
     map.current.fitBounds(pitLane.bounds, {
-      padding:
-        (host.current?.clientWidth ?? 1000) < 700
-          ? { top: 275, bottom: 470, left: 46, right: 46 }
-          : { top: 120, bottom: 170, left: 420, right: 310 },
-      bearing: 0,
+      padding: narrow
+        ? { top: 165, bottom: 436, left: 44, right: 96 }
+        : { top: 120, bottom: 170, left: 420, right: 310 },
+      bearing: narrow ? 90 : 0,
       pitch: 0,
       duration: 900,
       maxZoom: 17,
@@ -250,8 +253,7 @@ export default function CircuitGeoMap(props: Props) {
       zoom: 17.5,
       bearing: 0,
       pitch: tilted ? 48 : 0,
-      offset:
-        (host.current?.clientWidth ?? 1000) < 700 ? [0, -100] : [-90, -35],
+      offset: phoneLayout() ? [-18, -135] : [-90, -35],
       duration: 700,
     });
   };
@@ -564,6 +566,16 @@ export default function CircuitGeoMap(props: Props) {
           ],
           p.activeCorner,
           { right: width > 1180 ? width - 300 : width - 6, names: width > 700 || m.getZoom() > 14.2 },
+        );
+        settlePlates(
+          classOrder.flatMap((cls) => {
+            const marker = carMarkers.current[cls];
+            const element = marker?.getElement();
+            return marker && element?.style.display !== "none"
+              ? [{ element: element!, at: m.project(marker.getLngLat()) }]
+              : [];
+          }),
+          pins.current,
         );
       };
       m.on("move", () => arrange.current());
@@ -912,6 +924,7 @@ export default function CircuitGeoMap(props: Props) {
               `${(Math.atan2(Math.sin(turn) * Math.cos((map.current.getPitch() * Math.PI) / 180), Math.cos(turn)) + Math.PI / 2).toFixed(3)}rad`,
             );
           });
+          arrange.current();
           p.onTick({
             cls: car.cls,
             fraction: car.fraction,

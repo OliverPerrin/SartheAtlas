@@ -7,6 +7,7 @@ import { namedCorners } from "./TrackMap.tsx";
  * stands on the outside of the track, and gives up its name, never its number,
  * when two would overlap.
  */
+type Box = [number, number, number, number];
 export type Pin = {
   corner: Corner;
   element: HTMLButtonElement;
@@ -16,6 +17,8 @@ export type Pin = {
   /** Width with and without the name, measured once the fonts are in. */
   wide: number;
   narrow: number;
+  /** Where the sign is on screen, or null while it is not shown. */
+  box: Box | null;
 };
 // Which names stay when there is no room for all of them.
 const rank = [9, 6, 12, 10, 2, 14, 7, 8, 18, 17, 1, 16];
@@ -49,6 +52,7 @@ export function createPins(track: TrackGeo, onPick: (name: string) => void): Pin
         height: 0,
         wide: 0,
         narrow: 0,
+        box: null,
       },
     ];
   });
@@ -56,7 +60,6 @@ export function createPins(track: TrackGeo, onPick: (name: string) => void): Pin
 }
 
 const REACH = 24;
-type Box = [number, number, number, number];
 const clash = (a: Box, b: Box) =>
   a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 
@@ -88,6 +91,7 @@ export function settlePins(
       pin.narrow = (sign.firstElementChild as HTMLElement).offsetWidth;
     }
     const foot = at(pin);
+    pin.box = null;
     if (!foot) continue;
     const [sx, sy] = side(pin);
     const long = Math.hypot(sx, sy) || 1;
@@ -107,7 +111,10 @@ export function settlePins(
       mine = box(pin.narrow);
     }
     const hidden = !on && taken.some((other) => clash(mine, other));
-    if (!hidden) taken.push(mine);
+    if (!hidden) {
+      taken.push(mine);
+      pin.box = mine;
+    }
     const width = long_ ? pin.wide : pin.narrow;
     const { style, classList } = pin.element;
     classList.toggle("short", !long_);
@@ -116,5 +123,35 @@ export function settlePins(
     style.setProperty("--sx", `${(dx * (REACH + width / 2)).toFixed(1)}px`);
     style.setProperty("--sy", `${(dy * (REACH + pin.height / 2)).toFixed(1)}px`);
     style.setProperty("--turn", `${Math.atan2(dy, dx).toFixed(3)}rad`);
+  }
+}
+
+// From the middle of a car's arrow to the near edge of its plate.
+const GAP = 17;
+const sides = ["above", "below", "right", "left"] as const;
+
+/**
+ * Put each car's plate on the first side of its arrow that is clear of the
+ * corner signs and the other plates. It stays there until the side it left is
+ * clear with room to spare, so it does not flicker.
+ */
+export function settlePlates(plates: { element: HTMLElement; at: { x: number; y: number } }[], pins: Pin[]) {
+  const taken = pins.flatMap((pin) => (pin.box ? [pin.box] : []));
+  for (const { element, at } of plates) {
+    const followed = element.classList.contains("followed");
+    const w = followed ? 40 : 32,
+      h = followed ? 28 : 22;
+    const box = (side: (typeof sides)[number], spare: number): Box => {
+      const across = side === "right" ? GAP + w / 2 : side === "left" ? -GAP - w / 2 : 0;
+      const down = side === "above" ? -GAP - h / 2 : side === "below" ? GAP + h / 2 : 0;
+      const x = at.x + across,
+        y = at.y + down;
+      return [x - w / 2 - spare, y - h / 2 - spare, x + w / 2 + spare, y + h / 2 + spare];
+    };
+    const now = element.dataset.side ?? "above";
+    const side =
+      sides.find((side) => !taken.some((other) => clash(box(side, side === now ? 0 : 5), other))) ?? "above";
+    element.dataset.side = side;
+    taken.push(box(side, 0));
   }
 }

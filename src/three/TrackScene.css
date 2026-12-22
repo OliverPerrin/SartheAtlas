@@ -43,7 +43,7 @@
   display: none;
 }
 .model-pins .car-pin.close b {
-  bottom: 34px;
+  translate: -50% calc(-100% - 34px);
 }
 .model-loading {
   position: absolute;
