@@ -29,3 +29,4 @@ dist-ssr
 artifacts/
 tools/**/target/
 tools/circuit-twin/cache/
+__pycache__/

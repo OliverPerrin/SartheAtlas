@@ -5,8 +5,8 @@ import type { Page } from "./router.ts";
 import Home from "./pages/Home.tsx";
 import { Footer, Header } from "./components/Chrome.tsx";
 import Intro from "./components/Intro.tsx";
-import { heroPoster } from "./components/HeroScene.tsx";
-import { phaseInLeMans } from "./data/racePhase.ts";
+import { filmStill } from "./data/raceFilm.ts";
+import { raceHourInLeMans } from "./data/racePhase.ts";
 import { reducedMotion } from "./motion.ts";
 import "./App.css";
 import "./Chrome.css";
@@ -87,7 +87,7 @@ export default function App() {
       </a>
       {loader && (
         <Intro
-          src={heroPoster(phaseInLeMans(), innerWidth < innerHeight ? "tall" : "wide")}
+          src={filmStill(raceHourInLeMans(), innerWidth < innerHeight ? "tall" : "wide")}
           onLift={endIntro}
           onDone={hideLoader}
         />

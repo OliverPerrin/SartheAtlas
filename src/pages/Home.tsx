@@ -4,6 +4,8 @@ import { carById, cars, classInfo, classOrder } from "../data/cars.ts";
 import type { Car } from "../data/cars.ts";
 import { entries, featuredEntries as featured } from "../data/entries.ts";
 import { linkProps } from "../router.ts";
+import { STILL, stillSet, stillSmall } from "../data/stills.ts";
+import type { StillView } from "../data/stills.ts";
 import StudyImage from "../components/StudyImage.tsx";
 import { useScrollProgress } from "../motion.ts";
 import {
@@ -12,11 +14,11 @@ import {
   photoSrcSet,
 } from "../data/photos.ts";
 import type { Photo } from "../data/photos.ts";
-import { phaseInfo, phaseOf, phases, usePhase } from "../data/racePhase.ts";
+import { phaseInfo, phaseOf, usePhase } from "../data/racePhase.ts";
 import { clockText, RACE_START } from "../data/sky.ts";
 import type { Phase } from "../data/racePhase.ts";
 import DayClock, { placeSun, SunPath } from "../components/DayClock.tsx";
-import HeroScene, { heroPoster } from "../components/HeroScene.tsx";
+import RaceFilm from "../components/RaceFilm.tsx";
 import "./Home.css";
 
 const FeaturedCar = lazy(() => import("../components/FeaturedCar.tsx"));
@@ -82,6 +84,49 @@ function Garage() {
               {car.engine.label}
               {car.hybrid ? ", hybrid" : ""}
             </p>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const opened: { car: string; view: StillView; title: string; text: string }[] = [
+  { car: "aston", view: "engine", title: "The Valkyrie’s V12", text: "Six and a half litres and no turbocharger: the only V12 in the field." },
+  { car: "ferrari", view: "cockpit", title: "The driver’s seat of a 499P", text: "Wheel, display and switches, with the battery alongside." },
+  { car: "porsche", view: "powertrain", title: "A flat six, behind the axle", text: "The 911 is the only car here with its engine in the tail." },
+];
+
+/** What the site is for, in three pictures: each opens its car at that view. */
+function OpenedUp() {
+  return (
+    <section className="block opened" aria-labelledby="opened-title">
+      <header className="block-head">
+        <h2 id="opened-title">Under the bodywork</h2>
+        <p className="block-lead">
+          Every car comes apart: engine, gearbox, cockpit, suspension. Path-traced
+          renders of this site’s own models.
+        </p>
+        <a className="text-link" {...linkProps("field", { view: "engines" })}>
+          See all {cars.length} engines
+        </a>
+      </header>
+      <div className="opened-grid">
+        {opened.map((o, i) => (
+          <a key={o.car} {...linkProps("car", { car: o.car, inside: o.view === "engine" ? "powertrain" : o.view })}>
+            <img
+              src={stillSmall(o.car, o.view)}
+              srcSet={stillSet(o.car, o.view)}
+              sizes={i ? "(max-width: 900px) 100vw, 32vw" : "(max-width: 900px) 100vw, 64vw"}
+              {...STILL}
+              alt=""
+              loading="lazy"
+              decoding="async"
+            />
+            <span>
+              <strong>{o.title}</strong>
+              {o.text}
+            </span>
           </a>
         ))}
       </div>
@@ -350,35 +395,12 @@ export default function Home() {
     return () => observer.disconnect();
   }, []);
   const live = activeModel === entry.number;
-  // Stills load the first time their light is chosen, then stay mounted
-  // so switching back is instant.
-  const [seen, setSeen] = useState<Phase[]>([phase]);
-  if (!seen.includes(phase)) setSeen([...seen, phase]);
   return (
     <main className={`home phase-${phase}`}>
       {/* ------------------------------------------------ Hero */}
       <section className="hero" ref={heroRef} aria-labelledby="hero-title">
         <div className="hero-media">
-          {phases
-            .filter((p) => seen.includes(p))
-            .map((p) => (
-              <picture key={p} className={`hero-still${phase === p ? " on" : ""}`}>
-                <source media="(max-aspect-ratio: 19/20)" srcSet={heroPoster(p, "tall")} />
-                <img
-                  src={heroPoster(p, "wide")}
-                  width={2048}
-                  height={1152}
-                  alt={
-                    p === phase
-                      ? "A red Ferrari 499P leads a blue and white LMP2 car and an orange McLaren GT3 downhill from a tyre-shaped bridge, with a Ferris wheel behind."
-                      : ""
-                  }
-                  fetchPriority={p === seen[0] ? "high" : "low"}
-                  decoding="async"
-                />
-              </picture>
-            ))}
-          <HeroScene className="hero-scene" />
+          <RaceFilm />
         </div>
         <div className="hero-shade" aria-hidden="true" />
         <div className="hero-copy">
@@ -402,8 +424,8 @@ export default function Home() {
         </div>
         <div className="hero-foot">
           <p className="hero-credit">
-            Rendered for this site from its own car models. The setting is a
-            stand-in for the Esses, not a survey.
+            A film made for this site: its own car models on a laser scan of
+            the circuit, rendered frame by frame. No footage was used.
           </p>
           <DayClock />
         </div>
@@ -464,6 +486,7 @@ export default function Home() {
 
       {/* ------------------------------------------------ All the cars */}
       <Garage />
+      <OpenedUp />
 
       {/* ------------------------------------------------ Studio */}
       <section className="block studio" aria-labelledby="studio-title">

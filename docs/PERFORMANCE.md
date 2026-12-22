@@ -18,8 +18,9 @@ sizes, not frame rates, and say nothing about a particular phone or network.
 thing: 2.3 MB of measured ground, road, trees and buildings and 1.8 MB of pictures of them replace a
 flat map with drawn-up blocks.
 
-The home film is streamed after the page has settled and only while it is on screen: FILM_SIZES.
-Nobody who asks for reduced motion or data saving downloads it.
+The home film is streamed after the page has settled and only while it is on screen: 5.5 MB
+(AV1) or 11.2 MB (H.264) on a wide screen, 2.9 or 5.0 MB upright on a phone, for 40 seconds. Nobody
+who asks for reduced motion or data saving downloads it.
 
 ## Start
 

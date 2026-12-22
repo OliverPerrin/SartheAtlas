@@ -15,8 +15,7 @@ npm run dev
 ```
 
 Vite prints the local URL. No API keys, paid services or backend are needed.
-Fonts, creator-hosted exterior viewers and live map imagery require network
-access. Local engineering studies and checked-in geography are separate from
+Creator-hosted exterior viewers and live map imagery require network access. Local engineering studies and checked-in geography are separate from
 those external services. Browser automation tooling is optional.
 
 ## Where to work
@@ -26,7 +25,9 @@ those external services. Browser automation tooling is optional.
 - `tools/blender/`: the car models themselves, as Python; see its README. `npm run models:build` needs Blender 5.
 - `src/data/`: catalogue, entry snapshot, references and geographic helpers.
 - `public/data/`: sourced geography and generated assets; retain provenance.
-- `scripts/` and `tools/circuit-mesh/`: data preparation and optional Rust tools.
+- `tools/circuit-twin/` (Rust) and `tools/scenery/`: the circuit's ground, trees and buildings.
+- `tools/film/`: the film on the home page.
+- `scripts/`: smaller data preparation and checks.
 - `tests/`: Node test suite; `docs/`: source, accuracy and performance records.
 
 ## Before opening a pull request
@@ -42,17 +43,15 @@ navigation and the relevant viewer. Include screenshots and describe what you
 checked. Add focused regression coverage for changed behavior where useful.
 The build checks the startup JavaScript budget.
 
-If changing the Rust pipeline or its inputs, also run the checks documented in
-[the Rust pipeline guide](docs/RUST-PERFORMANCE.md):
+If changing [the circuit tool](tools/circuit-twin/README.md), also run:
 
 ```sh
-cargo fmt --manifest-path tools/circuit-mesh/Cargo.toml -- --check
-npm run mesh:test
-npm run mesh:check
+cargo fmt --manifest-path tools/circuit-twin/Cargo.toml -- --check
+npm run twin:test
 ```
 
 Use the Rust version pinned in `.github/workflows/check.yml` for reproducibility.
-Regenerate changed outputs with `npm run mesh:build`. Normal site work does not
+Regenerate changed outputs with `npm run twin:fetch` and `npm run twin:build`. Normal site work does not
 require Rust. Network refresh scripts change source snapshots; run them only
 when that refresh is part of your change, and include the updated provenance.
 

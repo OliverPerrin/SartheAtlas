@@ -5,7 +5,7 @@ import { sections } from "../data/track.ts";
 import { useTrack } from "../data/trackGeo.ts";
 import type { TrackGeo } from "../data/trackGeo.ts";
 import { loadTwin } from "../data/twin.ts";
-import { onRaceHour, usePhase } from "../data/racePhase.ts";
+import { cycleRace, handAt, onRaceHour, usePhase } from "../data/racePhase.ts";
 import { createLapFlight } from "../three/lapFlight.ts";
 import type { LapFlight } from "../three/lapFlight.ts";
 import { DayStrip } from "./DayClock.tsx";
@@ -143,6 +143,8 @@ function Drone({ track }: { track: TrackGeo }) {
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       wake();
+      // Day turns to night over the lap, unless someone has chosen an hour.
+      if (handAt() === -Infinity) cycleRace(visible);
     });
     observer.observe(box);
     document.addEventListener("visibilitychange", wake);
@@ -151,6 +153,7 @@ function Drone({ track }: { track: TrackGeo }) {
       stop();
       wakeUp.current = () => {};
       observer.disconnect();
+      cycleRace(false);
       document.removeEventListener("visibilitychange", wake);
     };
     // HUD refs are stable; the rig changes with the track.

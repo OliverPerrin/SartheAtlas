@@ -1,12 +1,12 @@
 /* ==========================================================================
-   Home. The hero photograph and its change of light is the one loud thing on
+   Home. The race film and its change of light is the one loud thing on
    the page; every section after it is a plain heading, a sentence and content.
    ========================================================================== */
 .home {
   overflow-x: clip;
 }
 
-/* ---------- Hero: one picture of the circuit in the light of any hour ---------- */
+/* ---------- Hero: the race, playing ---------- */
 .hero {
   position: relative;
   min-height: max(100svh, 660px);
@@ -25,33 +25,6 @@
   overflow: hidden;
   background: #050506;
   transform: translate3d(0, calc(var(--p, 0) * 12vh), 0);
-}
-/* The still for the hour stands in until the live picture is ready, and stays
-   if it never is. */
-.hero-still,
-.hero-scene {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  transition: opacity 0.9s var(--ease);
-}
-.hero-still.on,
-.hero-scene.ready {
-  opacity: 1;
-}
-.hero-still img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 62% 62%;
-}
-@media (max-aspect-ratio: 19/20) {
-  .hero-still img {
-    object-position: 50% 60%;
-  }
 }
 /* Only where words sit: the picture keeps its own light everywhere else. */
 .hero-shade {
@@ -338,6 +311,61 @@
 }
 
 /* ---------- Studio: the 3D exterior viewer ---------- */
+/* One large picture with two beside it, all of the same shape. */
+.opened-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px;
+}
+.opened-grid a {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #050607;
+  color: var(--text);
+  text-decoration: none;
+}
+.opened-grid a:first-child {
+  grid-row: span 2;
+}
+.opened-grid img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  transition: scale 0.9s var(--ease);
+}
+.opened-grid a:is(:hover, :focus-visible) img {
+  scale: 1.04;
+}
+.opened-grid span {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  gap: 4px;
+  padding: 56px 20px 18px;
+  background: linear-gradient(0deg, rgba(3, 4, 6, 0.94), rgba(3, 4, 6, 0.74) 55%, rgba(3, 4, 6, 0));
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.opened-grid strong {
+  color: #fff;
+  font: 600 18px/1.2 var(--wide);
+}
+.opened-grid a:first-child strong {
+  font-size: clamp(20px, 2vw, 28px);
+}
+@media (max-width: 900px) {
+  .opened-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opened-grid span {
+    position: static;
+    padding: 14px 16px 18px;
+  }
+}
 .studio-stage {
   display: grid;
   /* The frame's least height must not widen the column on a phone. */

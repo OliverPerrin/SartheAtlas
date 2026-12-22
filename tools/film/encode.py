@@ -1,0 +1,87 @@
+"""The graded frames as the film and the stills the home page shows.
+
+  python tools/film/encode.py <png folder> [public/film] [--only wide|tall]
+
+Needs numpy, Pillow with AVIF, and ffmpeg with SVT-AV1 and x264. The upright
+film for phones is cut from the same frames; ACROSS says where, shot by shot.
+"""
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+FPS, FRAMES = 24, 108
+ORDER = ["pits", "chicane", "sunset", "dusk", "straight", "floodlit", "dawn", "esses", "flag"]
+SIZE = {"wide": (1600, 900), "tall": (608, 900)}
+# Middle of the upright picture, from 0 (left) to 1, at even steps through the shot.
+ACROSS = {
+    "pits": (0.47, 0.47, 0.48, 0.5, 0.53),
+    "chicane": (0.5, 0.54, 0.51, 0.5, 0.6, 0.58),
+    "sunset": (0.42, 0.42),
+    "dusk": (0.44, 0.45, 0.45, 0.43, 0.46, 0.5),
+    "straight": (0.48, 0.48, 0.49, 0.5, 0.52, 0.62),
+    "floodlit": (0.47, 0.45, 0.36, 0.5, 0.58, 0.56),
+    "dawn": (0.53, 0.51, 0.53, 0.51, 0.47, 0.47),
+    "esses": (0.52, 0.5, 0.52, 0.48, 0.5, 0.42),
+    "flag": (0.47, 0.47, 0.48, 0.46, 0.48, 0.5),
+}
+# The frame that stands for the shot while the film loads.
+STILL = {"pits": 72, "chicane": 24, "sunset": 60, "dusk": 72, "straight": 60, "floodlit": 40, "dawn": 40, "esses": 84, "flag": 78}
+
+
+def cut(shot, frame, look):
+    picture = Image.open(f"{source}/{shot}-{frame:04d}.png").convert("RGB")
+    if look == "wide":
+        return picture
+    keys, t = ACROSS[shot], frame / (FRAMES - 1) * (len(ACROSS[shot]) - 1)
+    k = min(int(t), len(keys) - 2)
+    part = t - k
+    part = part * part * (3 - 2 * part) if len(keys) > 2 else part
+    w, h = SIZE["tall"]
+    left = round((keys[k] + (keys[k + 1] - keys[k]) * part) * picture.width - w / 2)
+    left = min(max(left, 0), picture.width - w)
+    return picture.crop((left, 0, left + w, h))
+
+
+def film(look):
+    w, h = SIZE[look]
+    # A key frame at every cut and each second, so that winding the film is quick.
+    keys = ",".join(f"{(s * FRAMES + k) / FPS:.4f}" for s in range(len(ORDER)) for k in range(0, FRAMES, 27))
+    base = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(FPS), "-i", "-",
+            "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-force_key_frames", keys, "-movflags", "+faststart", "-an"]
+    crf = {"wide": ("39", "27"), "tall": ("37", "26")}[look]
+    outs = [
+        ["-c:v", "libsvtav1", "-preset", "4", "-crf", crf[0], "-pix_fmt", "yuv420p10le", f"{target}/race-{look}.av1.mp4"],
+        ["-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-crf", crf[1], "-pix_fmt", "yuv420p", f"{target}/race-{look}.mp4"],
+    ]
+    runs = [subprocess.Popen(base + out, stdin=subprocess.PIPE) for out in outs]
+    jobs = [(shot, f) for shot in ORDER for f in range(FRAMES)]
+    with ThreadPoolExecutor(4) as pool:
+        for i in range(0, len(jobs), 24):
+            for picture in pool.map(lambda job: np.asarray(cut(*job, look)).tobytes(), jobs[i : i + 24]):
+                for run in runs:
+                    run.stdin.write(picture)
+    for run in runs:
+        run.stdin.close()
+        if run.wait():
+            sys.exit("ffmpeg failed")
+    for shot in ORDER:
+        cut(shot, STILL[shot], look).save(f"{target}/{shot}-{look}.avif", quality=58, speed=3)
+
+
+if __name__ == "__main__":
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
+    args = [a for a in args if a != only]
+    source, target = args[0], args[1] if len(args) > 1 else "public/film"
+    os.makedirs(target, exist_ok=True)
+    for look in ("wide", "tall"):
+        if only in (None, look):
+            film(look)
+    for name in sorted(os.listdir(target)):
+        print(name, os.path.getsize(f"{target}/{name}") // 1000, "KB")

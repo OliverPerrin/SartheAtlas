@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
-import { Pause, Play } from "lucide-react";
 import {
   goToRaceHour,
   onRaceHour,
@@ -9,10 +8,8 @@ import {
   phaseSpans,
   raceHour,
   raceHourInLeMans,
-  runRace,
   setRaceHour,
   useRaceMinute,
-  useRaceRunning,
 } from "../data/racePhase.ts";
 import { clockText, cssRGB, dayGradient, hourTint, sunHeight, SUNRISE, SUNSET } from "../data/sky.ts";
 import { useLeMansTime } from "../motion.ts";
@@ -186,20 +183,6 @@ export function DayTimeline({ ticks = 2 }: { ticks?: 2 | 4 | 6 }) {
   );
 }
 
-function RunButton({ className = "" }: { className?: string }) {
-  const running = useRaceRunning();
-  return (
-    <button
-      className={`day-run ${className}`}
-      aria-label={running ? "Stop the clock" : "Run the 24 hours"}
-      onClick={() => runRace(!running)}
-    >
-      {running ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-      <span>{running ? "Stop the clock" : "Run the 24 hours"}</span>
-    </button>
-  );
-}
-
 function NowButton() {
   const time = useLeMansTime(false);
   return (
@@ -224,7 +207,6 @@ export default function DayClock() {
       </div>
       <DayTimeline />
       <div className="day-actions">
-        <RunButton />
         <NowButton />
       </div>
     </section>
@@ -235,13 +217,9 @@ export default function DayClock() {
 export function DayStrip({ className = "" }: { className?: string }) {
   const sun = useSun();
   const race = useRaceMinute();
-  const running = useRaceRunning();
   const phase = phaseOf(race);
   return (
     <div className={`day-strip ${className}`} role="group" aria-label="Time of day">
-      <button aria-label={running ? "Stop the clock" : "Run the 24 hours"} onClick={() => runRace(!running)}>
-        {running ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" />}
-      </button>
       <SunPath pathRef={sun}>
         <HourRange race={race} />
       </SunPath>
@@ -310,7 +288,6 @@ export function DayPanel() {
       </div>
       <DayTimeline ticks={4} />
       <div className="day-actions">
-        <RunButton />
         <NowButton />
       </div>
     </div>

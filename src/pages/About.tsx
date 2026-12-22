@@ -146,28 +146,26 @@ export default function About() {
           </p>
         </article>
         <article id="circuit">
-          <h2>Aerial imagery and measured ground</h2>
+          <h2>A circuit measured by laser</h2>
           <p>
-            The circuit outline and corner positions come from OpenStreetMap via
-            track-atlas. IGN orthorectified aerial photographs show the circuit
-            and its surroundings. RGE ALTI supplies ground elevation; BD TOPO
-            supplies 15,950 building footprints and source-reported heights. Six
-            connected OpenStreetMap ways trace the pit entry, service lane and
-            exit. The map uses true vertical scale by default. The optional 3×
-            relief view exaggerates it for inspection.
+            The outline of the lap and its corners come from OpenStreetMap via
+            track-atlas. Ground, trees and buildings come from LiDAR HD, the
+            laser scan that IGN, the French mapping agency, is making of the
+            whole country. The same model serves the scale model, the aerial map
+            and the lap on the home page.
           </p>
           <p>
-            The scale model stands on the same ground, at true height or three
-            times over, with woods, hedges, roads and buildings from BD TOPO.
-            The trees fill the mapped woods; nobody counted them. The track is
-            drawn wider than it is so that you can see it from afar, and the
-            lit windows after dark are decoration.
+            About 120,000 trees stand where the laser saw them, at their
+            measured height and width; far from the road some are left out and
+            their neighbours fill the gap. Buildings have their mapped outline
+            and a roof fitted to the scan. Walls, windows and the lights in
+            them are drawn, so do not look for a real facade.
           </p>
           <p>
-            The elevation profile measures ground, which can differ from raised
-            road and bridge decks. Buildings are simplified footprint volumes;
-            unknown heights remain flat. Imagery is an aerial mosaic with an
-            unverified capture date. Animated class speeds are an illustrative
+            The photograph on the ground is IGN&rsquo;s aerial mosaic, with an
+            unverified capture date and its dry summer verges turned a little
+            greener for June. The road follows the bare ground, so it can dip
+            where the real one crosses a bridge. The cars&rsquo; speeds are a
             lap model, not telemetry.
           </p>
           <a
@@ -188,7 +186,7 @@ export default function About() {
             Download the circuit geometry
           </a>
           <a href="https://geoservices.ign.fr" target="_blank" rel="noreferrer">
-            © IGN: RGE ALTI, BD TOPO, BD ORTHO
+            © IGN: LiDAR HD, BD ORTHO, BD TOPO, BD Forêt, RGE ALTI
           </a>
           <a
             href="https://github.com/etalab/licence-ouverte/blob/master/LO.md"
