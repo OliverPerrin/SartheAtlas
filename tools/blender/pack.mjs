@@ -1,10 +1,14 @@
-// Compresses the plain GLB files that build.py writes into the small files
-// the site ships: positions as 16-bit, normals as 8-bit and UVs as 16-bit
-// integers (KHR_mesh_quantization), then meshopt compression. Materials are
-// reduced to their names, which is all the runtime reads.
+// Compresses the raw arrays make.py writes into the GLB files the site ships:
+// positions as 16-bit, normals and baked occlusion as 8-bit and UVs as 16-bit
+// integers (KHR_mesh_quantization), then meshopt compression.
 //
-//   node tools/blender/pack.mjs [--in tools/blender/.build] [--out public/models]
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+// Nodes are named "part/material"; the app has its own material table. UVs are
+// kept only where a material needs them, and may tile: extras.uv holds
+// [u0, v0, width, height] of the stored 0..1 range. The scene's extras.marks
+// holds the points the app's labels lead to, by system and word.
+//
+//   node tools/blender/pack.mjs [--in tools/blender/.build] [--out public/models] [ids...]
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { MeshoptEncoder } from "meshoptimizer";
 
@@ -16,45 +20,24 @@ const option = (name, fallback) => {
 const here = new URL(".", import.meta.url).pathname;
 const input = resolve(option("in", join(here, ".build")));
 const output = resolve(option("out", join(here, "..", "..", "public", "models")));
+const ids = args.filter((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--"));
 
-const COMPONENTS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
-const SIZES = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+const TEXTURED = new Set(["shell", "sidewall", "belt", "screen", "label", "decal", "dash"]);
 
-function readGlb(file) {
-  const data = readFileSync(file);
-  const jsonLength = data.readUInt32LE(12);
-  const json = JSON.parse(data.subarray(20, 20 + jsonLength).toString());
-  const bin = data.subarray(20 + jsonLength + 8);
-  return { json, bin };
-}
+const short = (v) => Number(v.toFixed(7));
 
-function accessor(json, bin, index) {
-  const a = json.accessors[index];
-  const view = json.bufferViews[a.bufferView];
-  const Type = COMPONENTS[a.componentType];
-  const size = SIZES[a.type];
-  const stride = view.byteStride ?? Type.BYTES_PER_ELEMENT * size;
-  const out = new Type(a.count * size);
-  const start = bin.byteOffset + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
-  const source = new DataView(bin.buffer, start);
-  const read = { 5120: "getInt8", 5121: "getUint8", 5122: "getInt16", 5123: "getUint16", 5125: "getUint32", 5126: "getFloat32" }[a.componentType];
-  for (let i = 0; i < a.count; i++)
-    for (let k = 0; k < size; k++)
-      out[i * size + k] = source[read](i * stride + k * Type.BYTES_PER_ELEMENT, true);
-  return out;
-}
-
-function pack(file) {
-  const { json, bin } = readGlb(file);
+function pack(base) {
+  const { groups, marks } = JSON.parse(readFileSync(`${base}.json`, "utf8"));
+  const bin = readFileSync(`${base}.bin`);
+  const floats = ([offset, length]) => new Float32Array(bin.buffer.slice(bin.byteOffset + offset, bin.byteOffset + offset + length * 4));
   const out = {
     asset: { version: "2.0", generator: "sarthe-atlas tools/blender" },
     extensionsUsed: ["KHR_mesh_quantization", "EXT_meshopt_compression"],
     extensionsRequired: ["KHR_mesh_quantization", "EXT_meshopt_compression"],
     scene: 0,
-    scenes: [{ nodes: [] }],
+    scenes: [{ nodes: [], ...(Object.keys(marks).length ? { extras: { marks } } : {}) }],
     nodes: [],
     meshes: [],
-    materials: [],
     accessors: [],
     bufferViews: [],
     buffers: [],
@@ -62,15 +45,14 @@ function pack(file) {
   const chunks = [];
   let packed = 0;
   let raw = 0;
+  let triangles = 0;
   const view = (encoded, count, stride, mode) => {
     out.bufferViews.push({
       buffer: 1,
       byteOffset: raw,
       byteLength: count * stride,
       ...(mode === "ATTRIBUTES" ? { byteStride: stride } : {}),
-      extensions: {
-        EXT_meshopt_compression: { buffer: 0, byteOffset: packed, byteLength: encoded.byteLength, byteStride: stride, count, mode },
-      },
+      extensions: { EXT_meshopt_compression: { buffer: 0, byteOffset: packed, byteLength: encoded.byteLength, byteStride: stride, count, mode } },
     });
     chunks.push(encoded);
     const padded = (encoded.byteLength + 3) & ~3;
@@ -79,17 +61,14 @@ function pack(file) {
     raw += (count * stride + 3) & ~3;
     return out.bufferViews.length - 1;
   };
-  let triangles = 0;
-  for (const node of json.nodes ?? []) {
-    if (node.mesh === undefined) continue;
-    if (node.translation || node.rotation || node.scale || node.matrix)
-      throw new Error(`${file}: ${node.name} has a transform; apply it before export`);
-    const mesh = json.meshes[node.mesh];
-    const primitive = mesh.primitives[0];
-    const position = accessor(json, bin, primitive.attributes.POSITION);
-    const normal = accessor(json, bin, primitive.attributes.NORMAL);
-    const uv = primitive.attributes.TEXCOORD_0 !== undefined ? accessor(json, bin, primitive.attributes.TEXCOORD_0) : null;
-    const indices = Uint32Array.from(accessor(json, bin, primitive.indices));
+  const bytes = (typed) => new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength);
+  for (const group of groups) {
+    const position = floats(group.position);
+    const normal = floats(group.normal);
+    const ao = floats(group.ao);
+    const material = group.name.split("/").pop();
+    const uv = TEXTURED.has(material) ? floats(group.uv) : null;
+    const indices = Uint32Array.from(new Uint32Array(bin.buffer.slice(bin.byteOffset + group.index[0], bin.byteOffset + group.index[0] + group.index[1] * 4)));
     const [remap, unique] = MeshoptEncoder.reorderMesh(indices, true, true);
     // Quantise about the mesh's own centre; the node carries the scale back.
     const min = [Infinity, Infinity, Infinity];
@@ -100,6 +79,17 @@ function pack(file) {
     }
     const centre = min.map((v, k) => (v + max[k]) / 2);
     const half = Math.max(1e-6, ...min.map((v, k) => (max[k] - v) / 2));
+    let box = null;
+    if (uv) {
+      const u = [Infinity, Infinity, -Infinity, -Infinity];
+      for (let i = 0; i < uv.length; i += 2) {
+        u[0] = Math.min(u[0], uv[i]);
+        u[1] = Math.min(u[1], uv[i + 1]);
+        u[2] = Math.max(u[2], uv[i]);
+        u[3] = Math.max(u[3], uv[i + 1]);
+      }
+      box = [u[0], u[1], Math.max(1e-6, u[2] - u[0]), Math.max(1e-6, u[3] - u[1])];
+    }
     const p16 = new Int16Array(unique * 4);
     const n8 = new Int8Array(unique * 4);
     const t16 = uv ? new Uint16Array(unique * 2) : null;
@@ -110,29 +100,28 @@ function pack(file) {
         p16[to * 4 + k] = Math.round(((position[i * 3 + k] - centre[k]) / half) * 32767);
         n8[to * 4 + k] = Math.round(Math.max(-1, Math.min(1, normal[i * 3 + k])) * 127);
       }
+      // Occlusion shares the normal's fourth byte (unsigned).
+      n8[to * 4 + 3] = (Math.round(Math.max(0, Math.min(1, ao[i])) * 255) << 24) >> 24;
       if (t16)
-        for (let k = 0; k < 2; k++)
-          t16[to * 2 + k] = Math.round(Math.max(0, Math.min(1, uv[i * 2 + k])) * 65535);
+        for (let k = 0; k < 2; k++) t16[to * 2 + k] = Math.round(((uv[i * 2 + k] - box[k]) / box[2 + k]) * 65535);
     }
-    const bytes = (typed) => new Uint8Array(typed.buffer, typed.byteOffset, typed.byteLength);
     const attributes = {};
-    const add = (name, typed, stride, componentType, type, extra = {}) => {
-      const bufferView = view(MeshoptEncoder.encodeVertexBuffer(bytes(typed), unique, stride), unique, stride, "ATTRIBUTES");
+    const add = (name, bufferView, componentType, type, extra = {}) => {
       out.accessors.push({ bufferView, componentType, count: unique, type, normalized: true, ...extra });
       attributes[name] = out.accessors.length - 1;
     };
-    const q = (k) => [min[k], max[k]].map((v) => Math.round(((v - centre[k]) / half) * 32767));
-    add("POSITION", p16, 8, 5122, "VEC3", { min: [q(0)[0], q(1)[0], q(2)[0]], max: [q(0)[1], q(1)[1], q(2)[1]] });
-    add("NORMAL", n8, 4, 5120, "VEC3");
-    if (t16) add("TEXCOORD_0", t16, 4, 5123, "VEC2");
+    const q = (v, k) => Math.round(((v - centre[k]) / half) * 32767);
+    add("POSITION", view(MeshoptEncoder.encodeVertexBuffer(bytes(p16), unique, 8), unique, 8, "ATTRIBUTES"), 5122, "VEC3", { min: min.map(q), max: max.map(q) });
+    const shading = view(MeshoptEncoder.encodeVertexBuffer(bytes(n8), unique, 4), unique, 4, "ATTRIBUTES");
+    add("NORMAL", shading, 5120, "VEC3");
+    add("_AO", shading, 5121, "SCALAR", { byteOffset: 3 });
+    if (t16) add("TEXCOORD_0", view(MeshoptEncoder.encodeVertexBuffer(bytes(t16), unique, 4), unique, 4, "ATTRIBUTES"), 5123, "VEC2");
     const wide = unique > 65535;
     const index = wide ? indices : Uint16Array.from(indices);
-    const indexView = view(MeshoptEncoder.encodeIndexBuffer(bytes(index), index.length, wide ? 4 : 2), index.length, wide ? 4 : 2, "TRIANGLES");
-    out.accessors.push({ bufferView: indexView, componentType: wide ? 5125 : 5123, count: index.length, type: "SCALAR" });
-    const name = json.materials[primitive.material].name;
-    out.materials.push({ name });
-    out.meshes.push({ name, primitives: [{ attributes, indices: out.accessors.length - 1, material: out.materials.length - 1 }] });
-    out.nodes.push({ name, mesh: out.meshes.length - 1, translation: centre, scale: [half, half, half] });
+    const size = wide ? 4 : 2;
+    out.accessors.push({ bufferView: view(MeshoptEncoder.encodeIndexBuffer(bytes(index), index.length, size), index.length, size, "TRIANGLES"), componentType: wide ? 5125 : 5123, count: index.length, type: "SCALAR" });
+    out.meshes.push({ primitives: [{ attributes, indices: out.accessors.length - 1 }] });
+    out.nodes.push({ name: group.name, mesh: out.meshes.length - 1, translation: centre.map(short), scale: [half, half, half].map(short), ...(box ? { extras: { uv: box.map(short) } } : {}) });
     out.scenes[0].nodes.push(out.nodes.length - 1);
     triangles += index.length / 3;
   }
@@ -156,8 +145,9 @@ function pack(file) {
 
 await MeshoptEncoder.ready;
 mkdirSync(output, { recursive: true });
-for (const name of readdirSync(input).filter((f) => f.endsWith(".glb")).sort()) {
+for (const name of readdirSync(input).filter((f) => f.endsWith(".json") && existsSync(join(input, f.replace(/json$/, "bin")))).map((f) => f.slice(0, -5)).sort()) {
+  if (ids.length && !ids.includes(name.split(".")[0])) continue;
   const { file, triangles } = pack(join(input, name));
-  writeFileSync(join(output, name), file);
-  console.log(`${name.padEnd(22)} ${String(triangles).padStart(6)} triangles ${(file.byteLength / 1024).toFixed(0).padStart(5)} KB`);
+  writeFileSync(join(output, `${name}.glb`), file);
+  console.log(`${name.padEnd(18)} ${String(triangles).padStart(6)} triangles ${(file.byteLength / 1024).toFixed(0).padStart(5)} KB`);
 }

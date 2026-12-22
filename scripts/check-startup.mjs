@@ -21,7 +21,7 @@ export async function checkStartup(directory = "dist") {
   );
   const chunks = initialChunks(manifest);
   const heavy =
-    /^(CarScene|CarModel|CockpitAssembly|MechanicalAssemblies|MachinerySections|primitives|CircuitGeoMap|TrackScene|TrackMap|exteriorTuning|ExteriorViewer)$/;
+    /^(CarScene|CarAssembly|livery|primitives|CircuitGeoMap|TrackScene|TrackMap|exteriorTuning|ExteriorViewer)$/;
   let rawBytes = 0,
     gzipBytes = 0;
   const assets = [];

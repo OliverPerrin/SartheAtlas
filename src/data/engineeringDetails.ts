@@ -1,7 +1,7 @@
 import type { Car } from "./cars.ts";
 import type { SystemId } from "./systems.ts";
 
-/** Architecture evidence never certifies the dimensions or routing of the procedural meshes. */
+/** Architecture evidence never certifies the dimensions or routing of the modelled parts. */
 export type EngineeringSource = {
   title: string;
   publisher: string;

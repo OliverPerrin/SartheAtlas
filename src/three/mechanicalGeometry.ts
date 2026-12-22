@@ -1,4 +1,3 @@
-import * as THREE from "three";
 import type { Car } from "../data/cars.ts";
 import { engineeringLayoutFor } from "../data/engineeringDetails.ts";
 import type { Body } from "./body.ts";
@@ -42,7 +41,7 @@ export function mechanicalLayout(
   let gearboxX: number;
   let gearboxLength: number;
   if (prototype) {
-    engineX = rearCabin - 0.08 - engineLength / 2;
+    engineX = rearCabin - 0.15 - engineLength / 2;
     const start = engineX - engineLength / 2 - 0.02;
     gearboxLength = Math.max(0.35, start - (body.rearX - 0.42));
     gearboxX = start - gearboxLength / 2;
@@ -65,17 +64,31 @@ export function mechanicalLayout(
   return {
     engineX,
     engineLength,
-    engineY: prototype ? 0.34 : car.engine.position === "rear" ? 0.4 : 0.45,
+    // Crank height. Race engines sit as low as the sump and clutch allow; the
+    // flat-six is held up by the exhaust beneath it.
+    engineY: prototype
+      ? 0.215
+      : car.engine.position === "rear"
+        ? 0.33
+        : car.engine.position === "mid"
+          ? 0.24
+          : 0.26,
     engineScale: prototype ? 1 : 0.92,
     gearboxX,
     gearboxLength,
     gearboxY: 0.3,
     gearboxTransverse: car.platform === "LMDh" || car.id === "oreca",
     rearTransaxle,
+    // Behind the driver and against the engine, over the torque tube when the
+    // engine is in front, or in the nose where the maker puts it there.
     fuelX:
       architecture.fuelLocation === "front"
         ? body.frontX - 0.22
-        : rearCabin + 0.2,
+        : prototype
+          ? rearCabin + 0.02
+          : car.engine.position === "front-mid"
+            ? body.x(shape.cockpit.roof) - 0.65
+            : engineX + (engineLength * 0.92) / 2 + 0.2,
   };
 }
 
@@ -95,26 +108,6 @@ export function engineBanks(car: Car, length: number) {
       (_, i) => -length * 0.38 + (i * length * 0.76) / Math.max(1, count - 1),
     ),
   }));
-}
-
-// An annular solid, rather than a filled cylinder hiding the rotor ventilation.
-export function annularDiscGeometry(
-  outer: number,
-  inner: number,
-  thickness: number,
-) {
-  const shape = new THREE.Shape();
-  shape.absarc(0, 0, outer, 0, Math.PI * 2, false);
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, inner, 0, Math.PI * 2, true);
-  shape.holes.push(hole);
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: thickness,
-    bevelEnabled: false,
-    curveSegments: 48,
-  });
-  geometry.translate(0, 0, -thickness / 2);
-  return geometry;
 }
 
 export function rotatedBankPoint(
@@ -144,39 +137,4 @@ export function drivelineInterfaces(car: Car, layout: MechanicalLayout) {
     engineOutputX,
     couplingLength: Math.abs(engineOutputX - bellhousingX),
   };
-}
-
-// Same journal spacing as the sectioned crank. Illustrative, not a measured throw.
-export function crankMainPositions(length: number, perBank: number) {
-  return Array.from(
-    { length: perBank + 1 },
-    (_, i) => -length * 0.46 + (i * length * 0.92) / Math.max(1, perBank),
-  );
-}
-
-// Fan and shroud peel across the first half of the cooling band.
-// 0 at e <= 0.25, 1 at e >= 0.375. Smoothstep, then held.
-export function coolingFanPhase(exploded: number) {
-  const x = Math.min(1, Math.max(0, (exploded - 0.25) / 0.125));
-  return x * x * (3 - 2 * x);
-}
-
-// Travel along the radiator's local +X face normal, not a world axis.
-export const coolingFanTravel = { shroud: 0.1, rotor: 0.18 } as const;
-
-// How many objects share each semantic name. Three.js name lookup is not used.
-export function mechanicalGroupMultiplicity(car: Car) {
-  const cooling = car.category === "LMGT3" ? 1 : 2;
-  const turbos = car.engine.turbo ? (car.engine.turboCount ?? 2) : 0;
-  return {
-    "engine-crankcase": 1,
-    "engine-bank": car.engine.config === "I" ? 1 : 2,
-    "engine-sump": 1,
-    "engine-turbo": turbos,
-    "gearbox-case": 1,
-    "cooling-radiator": cooling,
-    "cooling-fan": cooling,
-    "fan-shroud": cooling,
-    "cooling-charge-cooler": car.engine.turbo ? cooling : 0,
-  } as const;
 }

@@ -3,18 +3,18 @@ import * as maplibregl from "maplibre-gl";
 import type { CustomLayerInterface, Map as GeoMap } from "maplibre-gl";
 import { Body } from "./body.ts";
 import { shapes } from "./shapes.ts";
-import { paintLivery, toTexture } from "./livery.ts";
 import { loadCarMesh } from "./carGlb.ts";
-import { hasModel, modelUrl } from "../data/carModels.ts";
+import { droneModel } from "./droneModel.ts";
+import { paintModel, toTexture } from "./livery.ts";
+import { modelUrl } from "../data/carModels.ts";
 import type { Car } from "../data/cars.ts";
 import type { Entry } from "../data/entries.ts";
 import type { Phase } from "../data/racePhase.ts";
 
 /**
- * The cars in the aerial view are the same parametric studies as the car
- * explorer, drawn by three.js inside the map's own WebGL context: body shell
- * in its entry's colour study, wheels, wing, lamps, and at night the light
- * they throw on the road.
+ * The cars in the aerial view are the light versions of the car explorer's
+ * models, drawn by three.js inside the map's own WebGL context in their
+ * entry's colours, with the light they throw on the road at night.
  */
 
 export type DroneCarState = {
@@ -163,19 +163,18 @@ export function createDroneCars(
       }),
     );
   const unit = keep(new THREE.PlaneGeometry(1, 1));
-  const darkPart = keep(
-    new THREE.MeshLambertMaterial({ color: 0x0c0d10, side: THREE.DoubleSide }),
+  const solidPaint = keep(
+    new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
   );
+  const lampPaint = keep(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   let disposed = false;
   let host: GeoMap | null = null;
 
   const rigs: Rig[] = cast.map(({ car, entry }) => {
-    const shape = shapes[car.id];
-    const body = new Body(shape.body, "light");
-    const { length: L, width: W, wheelR, tyreW } = body.spec;
+    const body = new Body(shapes[car.id].body, "light");
+    const { length: L, width: W, wheelR } = body.spec;
     const group = new THREE.Group();
-    const modelled = hasModel(car.id);
-    const canvases = paintLivery(car, shape, entry, "livery", modelled);
+    const canvases = paintModel(car, entry, "livery", L, 2048);
     const map = keep(toTexture(canvases.map));
     const emissive = keep(toTexture(canvases.emissive));
     // From the air the glass reads as dark tint painted on the shell, so the
@@ -189,84 +188,18 @@ export function createDroneCars(
         side: THREE.DoubleSide,
       }),
     );
-    const shell = new THREE.Mesh(keep(body.geometry()), paint);
-    group.add(shell);
-    if (modelled) {
-      // The modelled exterior arrives a moment later and replaces the
-      // procedural shell; its geometry is cached and shared, so it is not ours
-      // to dispose.
-      shell.visible = false;
-      void loadCarMesh(modelUrl(car.id, true)).then((parts) => {
-        if (disposed) return;
-        if (!parts) {
-          shell.visible = true;
-          return;
-        }
-        shell.geometry = parts.shell;
-        shell.visible = true;
-        const looks: Record<string, THREE.Material> = {
-          glass: keep(new THREE.MeshLambertMaterial({ color: 0x0a1116 })),
-          lens: keep(new THREE.MeshLambertMaterial({ color: 0x0a1116 })),
-          paint: keep(new THREE.MeshLambertMaterial({ color: entry.livery.base })),
-          chrome: keep(new THREE.MeshLambertMaterial({ color: 0x9aa0a8 })),
-          lamp_front: keep(new THREE.MeshBasicMaterial({ color: 0xeaf4ff })),
-          lamp_rear: keep(new THREE.MeshBasicMaterial({ color: 0xff2238 })),
-          amber: keep(new THREE.MeshBasicMaterial({ color: 0xff9020 })),
-        };
-        for (const [name, geometry] of Object.entries(parts)) {
-          if (name === "shell") continue;
-          const part = new THREE.Mesh(geometry, looks[name] ?? darkPart);
-          group.add(part);
-        }
-        host?.triggerRepaint();
-      });
-    }
-
-    const dark = keep(new THREE.MeshLambertMaterial({ color: 0x0c0d10 }));
-    const carbon = keep(new THREE.MeshLambertMaterial({ color: 0x1a1c20 }));
-    const tyre = keep(new THREE.CylinderGeometry(wheelR, wheelR, tyreW, 20));
-    tyre.rotateX(Math.PI / 2);
-    const rim = keep(new THREE.CylinderGeometry(wheelR * 0.62, wheelR * 0.62, tyreW + 0.012, 16));
-    rim.rotateX(Math.PI / 2);
-    const rimPaint = keep(new THREE.MeshLambertMaterial({ color: 0x3a3d44 }));
-    for (const x of [body.frontX, body.rearX])
-      for (const side of [1, -1]) {
-        const wheel = new THREE.Mesh(tyre, dark);
-        wheel.position.set(x, wheelR, side * body.wheelZ);
-        const hub = new THREE.Mesh(rim, rimPaint);
-        hub.position.copy(wheel.position);
-        group.add(wheel, hub);
-      }
-    const wingX = body.x(shape.wing.t);
-    const plane = new THREE.Mesh(
-      keep(new THREE.BoxGeometry(shape.wing.chord, 0.035, shape.wing.span)),
-      carbon,
-    );
-    plane.position.set(wingX, shape.wing.y, 0);
-    group.add(plane);
-    for (const side of [1, -1]) {
-      const plate = new THREE.Mesh(
-        keep(new THREE.BoxGeometry(shape.wing.chord * 1.15, shape.wing.plate, 0.02)),
-        carbon,
+    // The model arrives a moment later; the lights and shadow are up by then.
+    void loadCarMesh(modelUrl(car.id, "lod")).then((mesh) => {
+      if (disposed || !mesh) return;
+      const corners = [body.frontX, body.rearX].flatMap((x) =>
+        [1, -1].map((side) => ({ x, y: wheelR, z: side * body.wheelZ })),
       );
-      plate.position.set(wingX, shape.wing.y - shape.wing.plate * 0.3, (side * shape.wing.span) / 2);
-      const pylon = new THREE.Mesh(
-        keep(new THREE.BoxGeometry(0.16, shape.wing.y - body.topAt(shape.wing.t) + 0.1, 0.025)),
-        carbon,
-      );
-      pylon.position.set(
-        wingX + 0.04,
-        (shape.wing.y + body.topAt(shape.wing.t)) / 2,
-        side * 0.32,
-      );
-      group.add(plate, pylon);
-    }
-    const floor = new THREE.Mesh(
-      keep(new THREE.BoxGeometry(L * 0.92, 0.03, W * 0.84)),
-      carbon,
-    );
-    floor.position.y = 0.07;
-    group.add(floor);
+      const { shell, solid, lamps } = droneModel(mesh, car.id, corners);
+      if (shell) group.add(new THREE.Mesh(keep(shell), paint));
+      if (solid) group.add(new THREE.Mesh(keep(solid), solidPaint));
+      if (lamps) group.add(new THREE.Mesh(keep(lamps), lampPaint));
+      host?.triggerRepaint();
+    });
 
     const shadow = new THREE.Mesh(
       unit,

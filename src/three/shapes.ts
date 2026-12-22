@@ -3,34 +3,13 @@ import { bodyOutlines } from "../data/bodyOutlines.ts";
 import { fitBody } from "./bodyFit.ts";
 import { monotone } from "../data/bodyProfile.ts";
 
-export type LightStyle =
-  | "blades"
-  | "claw"
-  | "vertical"
-  | "triangle"
-  | "twoline"
-  | "kidney"
-  | "twin"
-  | "pods"
-  | "round"
-  | "eye"
-  | "slim"
-  | "spindle";
-
-export type WingStyle = "swan" | "pylon";
-export type Grille = "none" | "kidney" | "aston" | "slats" | "spindle" | "wide" | "mustang" | "low";
-
+/** Where the main things sit on a car, as fractions of its length and metres. */
 export type Shape = {
   body: BodySpec;
-  lights: LightStyle;
-  tail: "bar" | "claw" | "split" | "tribar" | "vertical";
-  wing: { style: WingStyle; t: number; y: number; chord: number; span: number; plate: number };
+  wing: { t: number; y: number; chord: number; span: number; plate: number };
   fin: boolean;
-  grille: Grille;
-  // Cockpit window region in t (for painting and interior placement).
+  /** Windscreen base, roof peak and end of the cabin, in t. */
   cockpit: { from: number; to: number; roof: number };
-  /** GT glazing stations: windscreen top, roof end, rear-glass base, B pillar. */
-  glass?: { header: number; back: number; deck: number; pillar: number };
   rim: string;
   splitter: number;
 };
@@ -80,6 +59,7 @@ function proto(o: ProtoOpts = {}): BodySpec {
     wheelbase: wb,
     wheelR: 0.355,
     tyreW: 0.34,
+    wheelInset: 0.05,
     archGap: 0.045,
     tailCap: "dark",
     noseRound: 0.3,
@@ -346,59 +326,44 @@ function gt(o: GtOpts): BodySpec {
   };
 }
 
-/** Where a GT car's glass sits, from the same stations that shape its roof. */
-function gtGlass(
-  o: Pick<GtOpts, "cowl" | "header" | "peak" | "back" | "deck">,
-  pillar: number,
-  rear = o.deck[0],
-) {
-  const [ct] = o.cowl,
-    [bt] = o.back,
-    [dt] = o.deck;
-  return {
-    cockpit: { from: ct, to: bt + (dt - bt) * 0.5, roof: o.peak[0] },
-    glass: { header: o.header[0], back: bt, deck: Math.min(rear, dt), pillar },
-  };
-}
+const gtCockpit = (o: Pick<GtOpts, "cowl" | "peak" | "back" | "deck">) => ({
+  from: o.cowl[0],
+  to: (o.back[0] + o.deck[0]) / 2,
+  roof: o.peak[0],
+});
 
 const protoCockpit = (tc = 0.47) => ({ from: tc - 0.16, to: tc + 0.1, roof: tc });
 
-const gt296: GtOpts = { L: 4.6, W: 2.04, wb: 2.6, fa: 0.19, nose: 0.47, hood: 0.69, tail: 0.88, cowl: [0.261, 0.76], header: [0.42, 1.13], peak: [0.489, 1.17], back: [0.591, 1.14], deck: [0.739, 0.97], fender: 0.78, belt: 0.84, haunch: 0.95, cabin: 0.73, roofW: 0.54, hoodW: 0.55, waist: 0.88, noseR: 0.34, tailR: 0.28 };
-const gtCorvette: GtOpts = { L: 4.7, W: 2.04, wb: 2.72, fa: 0.19, nose: 0.47, hood: 0.71, tail: 0.87, cowl: [0.255, 0.79], header: [0.415, 1.13], peak: [0.489, 1.16], back: [0.574, 1.13], deck: [0.83, 0.92], fender: 0.78, belt: 0.86, haunch: 0.94, cabin: 0.73, roofW: 0.55, hoodW: 0.58, waist: 0.94, noseR: 0.34, tailR: 0.28 };
-const gtMclaren: GtOpts = { L: 4.6, W: 2.04, wb: 2.67, fa: 0.19, nose: 0.5, hood: 0.72, tail: 0.86, cowl: [0.228, 0.77], header: [0.38, 1.12], peak: [0.457, 1.17], back: [0.554, 1.14], deck: [0.728, 0.92], fender: 0.78, belt: 0.84, haunch: 0.92, cabin: 0.7, roofW: 0.52, hoodW: 0.56, waist: 0.95, noseR: 0.34, tailR: 0.28 };
-const gtVantage: GtOpts = { L: 4.55, W: 2.04, wb: 2.7, fa: 0.19, nose: 0.52, hood: 0.77, tail: 0.9, cowl: [0.352, 0.83], header: [0.512, 1.17], peak: [0.571, 1.2], back: [0.655, 1.16], deck: [0.835, 0.95], fender: 0.8, belt: 0.89, haunch: 0.93, cabin: 0.73, roofW: 0.55, hoodW: 0.6, waist: 0.93, noseR: 0.34, tailR: 0.28 };
-const gtM4: GtOpts = { L: 4.9, W: 2.05, wb: 2.92, fa: 0.19, nose: 0.6, hood: 0.88, tail: 1.08, cowl: [0.306, 0.95], header: [0.469, 1.31], peak: [0.561, 1.36], back: [0.663, 1.34], deck: [0.827, 1.12], fender: 0.88, belt: 0.98, haunch: 1.02, cabin: 0.77, roofW: 0.59, hoodW: 0.68, waist: 0.94, noseR: 0.34, tailR: 0.28 };
-const gtMercedes: GtOpts = { L: 4.75, W: 2.04, wb: 2.63, fa: 0.2, nose: 0.56, hood: 0.78, tail: 0.84, cowl: [0.371, 0.82], header: [0.516, 1.17], peak: [0.558, 1.22], back: [0.632, 1.18], deck: [0.789, 0.94], fender: 0.8, belt: 0.9, haunch: 0.93, cabin: 0.73, roofW: 0.54, hoodW: 0.62, waist: 0.93, noseR: 0.34, tailR: 0.28 };
-const gtFord: GtOpts = { L: 4.85, W: 2.04, wb: 2.75, fa: 0.19, nose: 0.66, hood: 0.89, tail: 1.01, cowl: [0.309, 0.94], header: [0.485, 1.26], peak: [0.536, 1.3], back: [0.623, 1.27], deck: [0.814, 1.06], fender: 0.88, belt: 0.98, haunch: 1.03, cabin: 0.76, roofW: 0.57, hoodW: 0.68, waist: 0.94, noseR: 0.34, tailR: 0.28 };
-const gtLexus: GtOpts = { L: 4.75, W: 2.04, wb: 2.73, fa: 0.19, nose: 0.66, hood: 0.9, tail: 0.97, cowl: [0.305, 0.95], header: [0.474, 1.26], peak: [0.526, 1.3], back: [0.627, 1.27], deck: [0.853, 1.03], fender: 0.89, belt: 0.98, haunch: 1.0, cabin: 0.76, roofW: 0.57, hoodW: 0.68, waist: 0.95, noseR: 0.34, tailR: 0.28 };
+const gt296: GtOpts = { L: 4.6, W: 2.04, wb: 2.66, fa: 0.2426, nose: 0.47, hood: 0.69, tail: 0.88, cowl: [0.261, 0.76], header: [0.42, 1.13], peak: [0.489, 1.17], back: [0.591, 1.14], deck: [0.739, 0.97], fender: 0.78, belt: 0.84, haunch: 0.95, cabin: 0.73, roofW: 0.54, hoodW: 0.55, waist: 0.88, noseR: 0.34, tailR: 0.28 };
+const gtCorvette: GtOpts = { L: 4.7, W: 2.04, wb: 2.72, fa: 0.2377, nose: 0.47, hood: 0.71, tail: 0.87, cowl: [0.255, 0.79], header: [0.415, 1.13], peak: [0.489, 1.16], back: [0.574, 1.13], deck: [0.83, 0.92], fender: 0.78, belt: 0.86, haunch: 0.94, cabin: 0.73, roofW: 0.55, hoodW: 0.58, waist: 0.94, noseR: 0.34, tailR: 0.28 };
+const gtMclaren: GtOpts = { L: 4.6, W: 2.04, wb: 2.696, fa: 0.2311, nose: 0.5, hood: 0.72, tail: 0.86, cowl: [0.228, 0.77], header: [0.38, 1.12], peak: [0.457, 1.17], back: [0.554, 1.14], deck: [0.728, 0.92], fender: 0.78, belt: 0.84, haunch: 0.92, cabin: 0.7, roofW: 0.52, hoodW: 0.56, waist: 0.95, noseR: 0.34, tailR: 0.28 };
+const gtVantage: GtOpts = { L: 4.55, W: 2.04, wb: 2.7, fa: 0.2108, nose: 0.52, hood: 0.77, tail: 0.9, cowl: [0.352, 0.83], header: [0.512, 1.17], peak: [0.571, 1.2], back: [0.655, 1.16], deck: [0.835, 0.95], fender: 0.8, belt: 0.89, haunch: 0.93, cabin: 0.73, roofW: 0.55, hoodW: 0.6, waist: 0.93, noseR: 0.34, tailR: 0.28 };
+const gtM4: GtOpts = { L: 4.9, W: 2.05, wb: 2.92, fa: 0.1924, nose: 0.6, hood: 0.88, tail: 1.08, cowl: [0.306, 0.95], header: [0.469, 1.31], peak: [0.561, 1.36], back: [0.663, 1.34], deck: [0.827, 1.12], fender: 0.88, belt: 0.98, haunch: 1.02, cabin: 0.77, roofW: 0.59, hoodW: 0.68, waist: 0.94, noseR: 0.34, tailR: 0.28 };
+const gtMercedes: GtOpts = { L: 4.75, W: 2.04, wb: 2.63, fa: 0.22, nose: 0.56, hood: 0.78, tail: 0.84, cowl: [0.371, 0.82], header: [0.516, 1.17], peak: [0.558, 1.22], back: [0.632, 1.18], deck: [0.789, 0.94], fender: 0.8, belt: 0.9, haunch: 0.93, cabin: 0.73, roofW: 0.54, hoodW: 0.62, waist: 0.93, noseR: 0.34, tailR: 0.28 };
+const gtFord: GtOpts = { L: 4.85, W: 2.04, wb: 2.75, fa: 0.2091, nose: 0.66, hood: 0.89, tail: 1.01, cowl: [0.309, 0.94], header: [0.485, 1.26], peak: [0.536, 1.3], back: [0.623, 1.27], deck: [0.814, 1.06], fender: 0.88, belt: 0.98, haunch: 1.03, cabin: 0.76, roofW: 0.57, hoodW: 0.68, waist: 0.94, noseR: 0.34, tailR: 0.28 };
+const gtLexus: GtOpts = { L: 4.75, W: 2.04, wb: 2.73, fa: 0.2141, nose: 0.66, hood: 0.9, tail: 0.97, cowl: [0.305, 0.95], header: [0.474, 1.26], peak: [0.526, 1.3], back: [0.627, 1.27], deck: [0.853, 1.03], fender: 0.89, belt: 0.98, haunch: 1.0, cabin: 0.76, roofW: 0.57, hoodW: 0.68, waist: 0.95, noseR: 0.34, tailR: 0.28 };
 const gtPorsche: GtOpts = { L: 4.62, W: 2.05, wb: 2.507, fa: 0.2279, nose: 0.53, hood: 0.79, tail: 0.8, cowl: [0.34, 0.9], header: [0.476, 1.22], peak: [0.541, 1.27], back: [0.667, 1.22], deck: [0.909, 0.9], fender: 0.85, belt: 0.93, haunch: 0.94, cabin: 0.75, roofW: 0.56, hoodW: 0.52, waist: 0.9, noseR: 0.34, tailR: 0.28 };
 
 export const shapes: Record<string, Shape> = {
   ferrari: {
     body: proto({ noseH: 0.24, fenderH: 0.86, rearFenderH: 0.91, roofH: 1.04, tc: 0.49, canopyW: 0.43, crestInset: 0.15, valleyZ: 0.5, podH: 0.44, engineH: 0.78 }),
-    lights: "blades",
-    tail: "bar",
-    wing: { style: "swan", t: 0.975, y: 1.08, chord: 0.36, span: 1.86, plate: 0.34 },
+    wing: { t: 0.975, y: 1.08, chord: 0.36, span: 1.86, plate: 0.34 },
     fin: true,
-    grille: "none",
     cockpit: protoCockpit(0.49),
     rim: "#1c1d20",
     splitter: 0.1,
   },
   toyota: {
-    body: proto({ noseH: 0.33, fenderH: 0.88, rearFenderH: 0.94, tc: 0.52, canopyW: 0.52, valleyZ: 0.57, podH: 0.53, engineH: 0.83 }),
-    lights: "twin",
-    tail: "bar",
-    wing: { style: "swan", t: 0.975, y: 1.08, chord: 0.38, span: 1.9, plate: 0.36 },
+    body: proto({ fa: 0.2134, noseH: 0.33, fenderH: 0.88, rearFenderH: 0.94, tc: 0.52, canopyW: 0.52, valleyZ: 0.57, podH: 0.53, engineH: 0.83 }),
+    wing: { t: 0.975, y: 1.08, chord: 0.38, span: 1.9, plate: 0.36 },
     fin: true,
-    grille: "none",
     cockpit: protoCockpit(0.52),
     rim: "#15171b",
     splitter: 0.1,
   },
   aston: {
     body: proto({
-      noseH: 0.42,
+      fa: 0.2266, noseH: 0.42,
       fenderH: 0.86,
       rearFenderH: 0.9,
       roofH: 1.07,
@@ -409,66 +374,48 @@ export const shapes: Record<string, Shape> = {
       podH: 0.42,
       engineH: 0.86,
     }),
-    lights: "pods",
-    tail: "bar",
-    wing: { style: "swan", t: 0.975, y: 1.08, chord: 0.36, span: 1.84, plate: 0.3 },
+    wing: { t: 0.975, y: 1.08, chord: 0.36, span: 1.84, plate: 0.3 },
     fin: true,
-    grille: "none",
     cockpit: protoCockpit(0.43),
     rim: "#101213",
     splitter: 0.12,
   },
   cadillac: {
-    body: proto({ L: 5.1, wb: 3.148, noseH: 0.3, fenderH: 0.87, rearFenderH: 0.92, tc: 0.5, canopyW: 0.47, crestInset: 0.13, podH: 0.47 }),
-    lights: "vertical",
-    tail: "vertical",
-    wing: { style: "swan", t: 0.975, y: 1.08, chord: 0.36, span: 1.88, plate: 0.36 },
+    body: proto({ L: 5.1, wb: 3.148, fa: 0.2182, noseH: 0.3, fenderH: 0.87, rearFenderH: 0.92, tc: 0.5, canopyW: 0.47, crestInset: 0.13, podH: 0.47 }),
+    wing: { t: 0.975, y: 1.08, chord: 0.36, span: 1.88, plate: 0.36 },
     fin: true,
-    grille: "none",
     cockpit: protoCockpit(0.5),
     rim: "#1a1b1e",
     splitter: 0.1,
   },
   bmw: {
-    body: proto({ L: 5.1, wb: 3.148, noseH: 0.34, fenderH: 0.88, rearFenderH: 0.92, tc: 0.51, canopyW: 0.5 }),
-    lights: "kidney",
-    tail: "split",
-    wing: { style: "swan", t: 0.975, y: 1.08, chord: 0.36, span: 1.88, plate: 0.36 },
+    body: proto({ L: 5.1, wb: 3.148, fa: 0.2118, noseH: 0.34, fenderH: 0.88, rearFenderH: 0.92, tc: 0.51, canopyW: 0.5 }),
+    wing: { t: 0.975, y: 1.08, chord: 0.36, span: 1.88, plate: 0.36 },
     fin: true,
-    grille: "none",
     cockpit: protoCockpit(0.51),
     rim: "#202226",
     splitter: 0.1,
   },
   genesis: {
-    body: proto({ L: 5.1, wb: 3.148, noseH: 0.3, fenderH: 0.88, rearFenderH: 0.93, tc: 0.45, canopyW: 0.5 }),
-    lights: "twoline",
-    tail: "split",
-    wing: { style: "swan", t: 0.975, y: 1.08, chord: 0.36, span: 1.88, plate: 0.34 },
+    body: proto({ L: 5.1, wb: 3.148, fa: 0.2212, noseH: 0.3, fenderH: 0.88, rearFenderH: 0.93, tc: 0.45, canopyW: 0.5 }),
+    wing: { t: 0.975, y: 1.08, chord: 0.36, span: 1.88, plate: 0.34 },
     fin: true,
-    grille: "none",
     cockpit: protoCockpit(0.45),
     rim: "#1a1b1e",
     splitter: 0.1,
   },
   alpine: {
-    body: proto({ L: 5.1, wb: 3.148, noseH: 0.3, fenderH: 0.88, rearFenderH: 0.92, tc: 0.5, canopyW: 0.5 }),
-    lights: "triangle",
-    tail: "split",
-    wing: { style: "swan", t: 0.975, y: 1.08, chord: 0.36, span: 1.88, plate: 0.34 },
+    body: proto({ L: 5.1, wb: 3.148, fa: 0.2175, noseH: 0.3, fenderH: 0.88, rearFenderH: 0.92, tc: 0.5, canopyW: 0.5 }),
+    wing: { t: 0.975, y: 1.08, chord: 0.36, span: 1.88, plate: 0.34 },
     fin: true,
-    grille: "none",
     cockpit: protoCockpit(0.5),
     rim: "#15171b",
     splitter: 0.1,
   },
   peugeot: {
-    body: proto({ noseH: 0.27, fenderH: 0.85, rearFenderH: 0.94, tc: 0.5, canopyW: 0.47, crestInset: 0.12, podH: 0.43, valleyZ: 0.57, engineH: 0.8 }),
-    lights: "claw",
-    tail: "claw",
-    wing: { style: "swan", t: 0.975, y: 1.07, chord: 0.34, span: 1.84, plate: 0.32 },
+    body: proto({ fa: 0.2024, noseH: 0.27, fenderH: 0.85, rearFenderH: 0.94, tc: 0.5, canopyW: 0.47, crestInset: 0.12, podH: 0.43, valleyZ: 0.57, engineH: 0.8 }),
+    wing: { t: 0.975, y: 1.07, chord: 0.34, span: 1.84, plate: 0.32 },
     fin: true,
-    grille: "none",
     cockpit: protoCockpit(0.5),
     rim: "#16171a",
     splitter: 0.1,
@@ -478,7 +425,7 @@ export const shapes: Record<string, Shape> = {
       L: 4.75,
       W: 1.9,
       wb: 3.01,
-      fa: 0.2,
+      fa: 0.2017,
       noseH: 0.32,
       fenderH: 0.86,
       rearFenderH: 0.9,
@@ -486,11 +433,8 @@ export const shapes: Record<string, Shape> = {
       tc: 0.48,
       canopyW: 0.48,
     }),
-    lights: "vertical",
-    tail: "bar",
-    wing: { style: "pylon", t: 0.975, y: 1.02, chord: 0.34, span: 1.72, plate: 0.3 },
+    wing: { t: 0.975, y: 1.02, chord: 0.34, span: 1.72, plate: 0.3 },
     fin: true,
-    grille: "none",
     cockpit: protoCockpit(0.48),
     rim: "#15171b",
     splitter: 0.08,
@@ -498,100 +442,73 @@ export const shapes: Record<string, Shape> = {
   // GT3 cars
   "296": {
     body: gt(gt296),
-    lights: "slim",
-    tail: "bar",
-    wing: { style: "swan", t: 0.93, y: 1.26, chord: 0.36, span: 1.84, plate: 0.3 },
+    wing: { t: 0.93, y: 1.26, chord: 0.36, span: 1.84, plate: 0.3 },
     fin: false,
-    grille: "wide",
-    ...gtGlass(gt296, 0.543, 0.717),
+    cockpit: gtCockpit(gt296),
     rim: "#1c1d20",
     splitter: 0.14,
   },
   corvette: {
     body: gt(gtCorvette),
-    lights: "slim",
-    tail: "split",
-    wing: { style: "swan", t: 0.93, y: 1.27, chord: 0.36, span: 1.86, plate: 0.3 },
+    wing: { t: 0.93, y: 1.27, chord: 0.36, span: 1.86, plate: 0.3 },
     fin: false,
-    grille: "wide",
-    ...gtGlass(gtCorvette, 0.543, 0.766),
+    cockpit: gtCockpit(gtCorvette),
     rim: "#2a2c30",
     splitter: 0.14,
   },
   mclaren: {
     body: gt(gtMclaren),
-    lights: "eye",
-    tail: "bar",
-    wing: { style: "swan", t: 0.93, y: 1.24, chord: 0.36, span: 1.84, plate: 0.3 },
+    wing: { t: 0.93, y: 1.24, chord: 0.36, span: 1.84, plate: 0.3 },
     fin: false,
-    grille: "low",
-    ...gtGlass(gtMclaren, 0.511, 0.696),
+    cockpit: gtCockpit(gtMclaren),
     rim: "#1a1b1e",
     splitter: 0.14,
   },
   vantage: {
     body: gt(gtVantage),
-    lights: "slim",
-    tail: "bar",
-    wing: { style: "swan", t: 0.94, y: 1.25, chord: 0.36, span: 1.86, plate: 0.3 },
+    wing: { t: 0.94, y: 1.25, chord: 0.36, span: 1.86, plate: 0.3 },
     fin: false,
-    grille: "aston",
-    ...gtGlass(gtVantage, 0.624, 0.813),
+    cockpit: gtCockpit(gtVantage),
     rim: "#1c1d20",
     splitter: 0.14,
   },
   m4: {
     body: gt(gtM4),
-    lights: "slim",
-    tail: "split",
-    wing: { style: "swan", t: 0.94, y: 1.3, chord: 0.38, span: 1.9, plate: 0.3 },
+    wing: { t: 0.94, y: 1.3, chord: 0.38, span: 1.9, plate: 0.3 },
     fin: false,
-    grille: "kidney",
-    ...gtGlass(gtM4, 0.612, 0.816),
+    cockpit: gtCockpit(gtM4),
     rim: "#23262b",
     splitter: 0.14,
   },
   mercedes: {
     body: gt(gtMercedes),
-    lights: "slim",
-    tail: "bar",
-    wing: { style: "swan", t: 0.94, y: 1.26, chord: 0.36, span: 1.86, plate: 0.3 },
+    wing: { t: 0.94, y: 1.26, chord: 0.36, span: 1.86, plate: 0.3 },
     fin: false,
-    grille: "slats",
-    ...gtGlass(gtMercedes, 0.611, 0.768),
+    cockpit: gtCockpit(gtMercedes),
     rim: "#1c1d20",
     splitter: 0.14,
   },
   ford: {
     body: gt(gtFord),
-    lights: "slim",
-    tail: "tribar",
-    wing: { style: "swan", t: 0.94, y: 1.3, chord: 0.38, span: 1.9, plate: 0.3 },
+    wing: { t: 0.94, y: 1.3, chord: 0.38, span: 1.9, plate: 0.3 },
     fin: false,
-    grille: "mustang",
-    ...gtGlass(gtFord, 0.604, 0.794),
+    cockpit: gtCockpit(gtFord),
     rim: "#23262b",
     splitter: 0.14,
   },
   lexus: {
     body: gt(gtLexus),
-    lights: "spindle",
-    tail: "split",
-    wing: { style: "swan", t: 0.94, y: 1.29, chord: 0.38, span: 1.9, plate: 0.3 },
+    wing: { t: 0.94, y: 1.29, chord: 0.38, span: 1.9, plate: 0.3 },
     fin: false,
-    grille: "spindle",
-    ...gtGlass(gtLexus, 0.606, 0.821),
+    cockpit: gtCockpit(gtLexus),
     rim: "#1c1d20",
     splitter: 0.14,
   },
   porsche: {
     body: gt(gtPorsche),
-    lights: "round",
-    tail: "bar",
-    wing: { style: "swan", t: 0.93, y: 1.3, chord: 0.4, span: 1.9, plate: 0.32 },
+    wing: { t: 0.93, y: 1.3, chord: 0.4, span: 1.9, plate: 0.32 },
     fin: false,
-    grille: "low",
-    ...gtGlass(gtPorsche, 0.6, 0.792),
+    cockpit: gtCockpit(gtPorsche),
     rim: "#1a1b1e",
     splitter: 0.14,
   },

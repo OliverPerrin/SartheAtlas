@@ -23,7 +23,7 @@ import {
 import { SceneBoundary } from "./CarScene.tsx";
 import { Label, ViewCtx } from "./primitives.tsx";
 import type { ViewState } from "./primitives.tsx";
-import { CarModel } from "./CarModel.tsx";
+import { CarAssembly } from "./CarAssembly.tsx";
 import { carById } from "../data/cars.ts";
 import { entries } from "../data/entries.ts";
 import { namedCorners } from "../components/TrackMap.tsx";
@@ -516,7 +516,7 @@ function Cars({
           />
           <group scale={S}>
             <ViewCtx.Provider value={views[cls]}>
-              <CarModel
+              <CarAssembly
                 car={reps[cls].car}
                 entry={reps[cls].entry}
                 paint="livery"

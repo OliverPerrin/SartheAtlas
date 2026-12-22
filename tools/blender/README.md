@@ -1,49 +1,121 @@
-# Modelled car exteriors
+# Car models
 
-The cars listed in `src/data/carModels.ts` draw a modelled exterior from
-`public/models/<id>.glb` instead of the procedural study body. The meshes are
-authored by the Python scripts in this folder, run headless in
-[Blender](https://www.blender.org/) (free, GPL; version 5.3 was used).
+Every car is written as Python, built headless in Blender 5 and packed into four files in
+`public/models`:
+
+| File | Holds | Loaded |
+| --- | --- | --- |
+| `<id>.glb` | Exterior | With the car |
+| `<id>.cabin.glb` | Chassis and cockpit, which show through the glass | With the car |
+| `<id>.inside.glb` | Engine, gearbox, suspension, cooling, fuel, hybrid | When the car is first opened |
+| `<id>.lod.glb` | A light exterior | In the aerial view |
 
 ```sh
-npm run models:build                 # every car in tools/blender/cars
-npm run models:build -- porsche      # one car
-npm run models:build -- porsche --render /tmp/previews   # plus preview renders
+node tools/blender/build.mjs              # all cars
+node tools/blender/build.mjs porsche      # one
 ```
 
-Set `BLENDER` to the executable if it is not in the default location. The
-build is reproducible from this repository alone: no mesh, texture or image
-is read from anywhere else.
+`build.mjs` exports each car's layout from the app (`layouts.mjs`: axles, seat, engine and
+gearbox positions), runs `make.py` once per car, then `pack.mjs` welds, quantises and
+compresses the result. A car takes about 15 seconds. To look at a car without the app:
 
-## How a car is built
+```sh
+Blender -b -P tools/blender/make.py -- porsche --render /tmp/porsche --views f34,r34,side,hi
+```
 
-- `carlib.py` builds a subdivision-surface cage from a spec. Rows run round
-  the section from sill to roof centreline and have fixed meanings (`ROWS`);
-  stations run along the car and are placed at the wheel arches, pillars and
-  bumper ends. Faces between the belt, the roof rail and the centreline are
-  split off as glass, which leaves the pillars and roof as painted shell.
-- Lamps, intakes, vents, grilles and shut lines are patches cut from the
-  finished shell through convex outlines (`Car.decal`), so they follow the
-  surface exactly. Mirrors, arch lips, wheel-well liners and exhausts are
-  separate solids.
-- `cars/<id>.py` holds one car: its dimensions, its profile and plan curves in
-  metres from the nose, and its details. Wheels, wing, floor and everything
-  inside the car stay procedural in the app.
-- `build.py` writes plain GLB files to `.build/` (a full mesh and a light one
-  for cars seen from the air). `pack.mjs` quantises and meshopt-compresses
-  them into `public/models`, keeping only material names.
+Views: `f34 r34 side front rear top hi nose tail`. `--shell 1` skips the details (about a
+second), `--cams file.json` adds cameras as `{id: [[name, [x,y,z], fov, [tx,ty,tz]], …]}` in
+Blender coordinates.
 
-## Contract with the app
+| File | Holds |
+| --- | --- |
+| `models/<id>.py` | One car: `SPEC` (the surface) and `details(b)` (everything cut from it or bolted to it) |
+| `kit/surface.py` | Turns a `SPEC` into a smooth half body |
+| `kit/build.py` | `Kit` (solids) and `Body` (the shell and the knife) |
+| `kit/parts.py` | Wings, splitters, mirrors, lamps, exhausts and other shared parts |
+| `kit/wheels.py` | Tyre, rim, brake |
+| `kit/shapes2d.py` | Outlines to cut with |
+| `kit/output.py` | Preview renders, baked occlusion, the light version, export |
+| `insides.py` | Each car's engine and running gear: bore, stroke, turbos, colours |
+| `kit/engine.py` | Engines: blocks, heads, crank train, turbos, headers, looms |
+| `kit/drive.py` | Gearbox, suspension, cooling, fuel, hybrid, and `Fit`, which keeps it all under the skin |
+| `kit/cabin.py` | Roll cage, body-in-white or carbon tub, seat, belts, dash, wheel, pedals |
 
-- Frame: x forward, y up, z to the right, origin on the ground under the
-  middle of the car. Length, width and axle positions match the car's
-  `BodySpec` in `src/three/shapes.ts`, which stays the skeleton for wheels,
-  internals and callouts.
-- One mesh per material name: `shell`, `glass`, `paint` (body-colour solids),
-  `trim`, `dark`, `mesh`, `chrome`, `lens`, `lamp_front`, `lamp_rear`, `amber`.
-- The shell's UVs are the livery layout of `src/three/livery.ts`: `t` is 0 at
-  the nose and 1 at the tail, `v` is 0.2 at the sill and 1 on the roof
-  centreline, and each side of the car has its own half of the texture.
+## Coordinates
 
-Reference photographs were looked at while writing the specs. None is stored
-here and nothing was traced from them beyond overall dimensions.
+Stations: `s` metres back from the nose, `y` up from the ground, `z` out from the centreline.
+Only the right half (`z > 0`) is built; it is mirrored on export. `b.xyz(s, y, z)` turns a
+station into the point that `Kit` solids want.
+
+## The surface
+
+`SPEC["outline"]` is the plan outline from the middle of the nose to the middle of the tail,
+at its widest height. Rows of points then wrap round it:
+
+- `lower` rows go from the bottom edge up to the shoulder. Each has `inset` (how far inside
+  the outline) and `y`, keyed along the outline by station, or by `("f", z)` on the nose face
+  and `("r", z)` on the tail face.
+- `upper` rows go from the shoulder to the centreline. Each has `z` and `y` keyed by station.
+  The last one has `z` 0. A prototype wants: wing crest outside, crest inside, valley, cabin
+  foot, roof edge, roof, centre.
+
+Curves run smoothly through the keys without overshooting. `sigma` is the blur in metres
+(lower for a tight screen line) and `sharp` (0 to 1) makes a row a crease. Keep the rows in
+order across the car: `z` must fall from one upper row to the next at every station.
+
+## Cutting
+
+An outline is drawn on a view and projected through the body: `"side"` takes `(s, y)`, `"top"`
+`(s, z)`, `"front"` and `"rear"` `(z, y)`. `b.frame(origin, look)` makes a plane anywhere, for
+lamps that wrap round a corner: `u` runs outboard, or rearward when that is ambiguous. `span`
+limits the depth, as a range of the axis looked along; give it whenever the outline would
+also hit something behind, such as the far side of the roof.
+
+| Call | Does |
+| --- | --- |
+| `opening` | A hole with a rolled lip, walls and a floor (`mesh`, `dark`, …, or `None` for a through hole). `depth` may be a function of the view's coordinates: ramps and NACA ducts |
+| `panel`, `seam` | Shut lines, round a panel or along a line |
+| `recolour` | Another material, flush |
+| `emboss` | Raises or sinks an area |
+| `glass` | Window, black border and seal. `pane` is the clear part. `seal=False` for bonded glass that meets other glass |
+| `decal` | A film on top, without cutting |
+| `arch` | Wheel opening with a liner. `roof=False` when the wing is open over the tyre |
+| `cut` | Removes an area and returns it |
+
+Order matters only where areas overlap: later cuts go through earlier ones. `sym` completes
+an outline that starts and ends on the centreline, and `half_smooth` smooths one first.
+`WARNING … cut hits nothing` means the outline or `span` missed the body.
+`Warning: No intersections found` is Blender's and is harmless.
+
+## Materials
+
+Names are the contract with `src/three/modelMaterials.ts`, which gives them their look. Each
+mesh is named `part/material`. Parts: `body wing lights floor engine wheel brakes`. `shell` is
+painted with the entry's livery; its UVs are metric (see `src/three/livery.ts`), so
+anything built as `shell` is painted wherever it stands. `wheel` and `brakes` are one corner
+about its own axle, outboard `+z`.
+
+## Insides
+
+`insides.py` holds one line per car: published figures where there are any, and the kit's
+defaults for that kind of car where there are not. Everything is placed from the layout and
+then checked against the car's own skin through `drive.Fit` (`top`, `side`, `under`), so a
+radiator narrows to its sidepod and a cage stays below its roof.
+
+Parts that come off are separate: `engine.cover1`, `engine.cover2` (cam covers), `engine.intake`,
+`engine.sump`, `engine.hot1`, `engine.hot2` (exhausts and turbos). `engine.core` is the crank
+train, shown once a cover lifts, and `engine.cut` and `gearbox.cut` replace the castings in the
+section view. `suspension.*` is the right-hand corner; the app mirrors it.
+
+`k.mark(system, word, point)` names a point on the model. The app puts the callout for that
+word there instead of its own estimate (`src/three/calloutAnchors.ts`).
+
+## References
+
+Overall size comes from published dimensions. Outlines and the placing of lamps, intakes and
+wings were read by eye from side, front, rear and top screenshots of the creator-hosted
+exteriors credited in `src/data/references.ts`, with race photographs and video frames as a
+second check. The surfaces are then written from scratch; nothing is imported or traced
+automatically. Some of those uploads carry non-commercial or editorial labels, or none at all
+(`src/data/modelMetadata.ts`), so look at them, credit them and take nothing from them: no
+reference picture, and no mesh or texture from a game or model site, goes in the repository.

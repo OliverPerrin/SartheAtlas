@@ -2,534 +2,342 @@ import * as THREE from "three";
 import type { Car } from "../data/cars.ts";
 import type { Entry, Livery } from "../data/entries.ts";
 import { classPanel, surname } from "../data/entries.ts";
-import type { Shape } from "./shapes.ts";
-import { glazingPanels } from "./glazing.ts";
-
-const W = 2048;
-const H = 1024;
-const BH = H / 2;
+import { decalsFor } from "../data/carModels.ts";
 
 export type PaintMode = "livery" | "carbon" | "clay";
 
-function luminance(hex: string) {
-  const c = new THREE.Color(hex);
-  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-}
-export function inkOn(hex: string) {
-  return luminance(hex) > 0.45 ? "#101216" : "#ffffff";
-}
+/**
+ * Paints a modelled car in metres. The livery texture holds two charts per
+ * side: the flank (station from the nose by height) and the plan view above
+ * the shoulder (station by distance from the centreline). tools/blender's
+ * livery_side and livery_top put the same layout in the shell's UVs, so
+ * lettering keeps its proportions and stripes run straight.
+ */
+const FLANK = 0.8;
+const PLAN = 1.08;
+/** Paint runs this far past the centreline, so mipmaps find it there too. */
+const MARGIN = 0.03;
 
-type Ctx = CanvasRenderingContext2D;
+type P = [number, number];
 
-// Draws in car coordinates: t (0 nose → 1 tail) and v (0 floor → 1 spine), for one side of the car.
-class Side {
-  ctx: Ctx;
-  flip: boolean;
+class Chart {
+  ctx: CanvasRenderingContext2D;
+  right: boolean;
+  L: number;
+  w: number;
+  h: number;
   top: number;
-  constructor(ctx: Ctx, side: -1 | 1) {
+  constructor(ctx: CanvasRenderingContext2D, right: boolean, length: number) {
     this.ctx = ctx;
-    this.flip = side > 0;
-    this.top = side > 0 ? BH : 0;
+    this.right = right;
+    this.L = length;
+    this.w = ctx.canvas.width;
+    this.h = ctx.canvas.height / 2;
+    this.top = right ? this.h : 0;
   }
-  px(t: number) {
-    return (this.flip ? 1 - t : t) * W;
+  private x(s: number) {
+    const t = s / this.L;
+    return (this.right ? 1 - t : t) * this.w;
   }
-  py(v: number) {
-    return this.top + (1 - v) * BH;
+  /** Flank: station and height. */
+  side(s: number, y: number): P {
+    return [this.x(s), this.top + this.h * (1 - (0.5 * y) / FLANK)];
   }
-  poly(points: [number, number][], fill: string | CanvasGradient) {
+  /** Plan: station and distance from the centreline. */
+  plan(s: number, z: number): P {
+    return [this.x(s), this.top + (this.h * 0.5 * (z + MARGIN)) / PLAN];
+  }
+  private edge(s: number, z: number) {
+    return this.plan(s, z || -MARGIN);
+  }
+  private path(points: P[], close = true) {
     const c = this.ctx;
     c.beginPath();
-    points.forEach(([t, v], i) =>
-      i ? c.lineTo(this.px(t), this.py(v)) : c.moveTo(this.px(t), this.py(v)),
-    );
-    c.closePath();
-    c.fillStyle = fill;
-    c.fill();
+    points.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    if (close) c.closePath();
   }
-  rect(
-    t0: number,
-    v0: number,
-    t1: number,
-    v1: number,
-    fill: string | CanvasGradient,
-  ) {
-    this.poly(
-      [
-        [t0, v0],
-        [t1, v0],
-        [t1, v1],
-        [t0, v1],
-      ],
-      fill,
-    );
+  fillSide(points: P[], fill: string | CanvasGradient) {
+    this.path(points.map(([s, y]) => this.side(s, y)));
+    this.ctx.fillStyle = fill;
+    this.ctx.fill();
   }
-  round(
-    t0: number,
-    v0: number,
-    t1: number,
-    v1: number,
-    r: number,
-    fill: string,
-  ) {
+  fillPlan(points: P[], fill: string | CanvasGradient) {
+    this.path(points.map(([s, z]) => this.edge(s, z)));
+    this.ctx.fillStyle = fill;
+    this.ctx.fill();
+  }
+  /**
+   * A band from the sill to the spine. Edges are given as stations at the sill,
+   * the shoulder and the spine; between the charts they run straight on.
+   */
+  band(front: [number, number, number], back: [number, number, number], fill: string | CanvasGradient) {
+    const edge = ([sill, shoulder, spine]: [number, number, number]) => [this.side(sill, 0), this.side(shoulder, 0.72), this.plan(shoulder, 0.95), this.edge(spine, 0)];
+    this.path([...edge(front), ...edge(back).reverse()]);
+    this.ctx.fillStyle = fill;
+    this.ctx.fill();
+  }
+  fade(s0: number, s1: number, stops: [number, string][]) {
+    const g = this.ctx.createLinearGradient(this.x(s0), 0, this.x(s1), 0);
+    for (const [at, colour] of stops) g.addColorStop(at, colour);
+    return g;
+  }
+  /** Runs `draw` in millimetres about a point on the flank, upright as seen. */
+  onSide(s: number, y: number, draw: (c: CanvasRenderingContext2D) => void, lean = 0) {
     const c = this.ctx;
-    const x0 = Math.min(this.px(t0), this.px(t1)),
-      x1 = Math.max(this.px(t0), this.px(t1));
-    const y0 = Math.min(this.py(v0), this.py(v1)),
-      y1 = Math.max(this.py(v0), this.py(v1));
-    c.beginPath();
-    c.roundRect(x0, y0, x1 - x0, y1 - y0, r);
-    c.fillStyle = fill;
-    c.fill();
-  }
-  text(
-    s: string,
-    t: number,
-    v: number,
-    size: number,
-    color: string,
-    opts: {
-      weight?: number;
-      align?: CanvasTextAlign;
-      font?: string;
-      stretch?: number;
-      italic?: boolean;
-    } = {},
-  ) {
-    const c = this.ctx;
+    const [x, v] = this.side(s, y);
     c.save();
-    c.translate(this.px(t), this.py(v));
-    c.scale(opts.stretch ?? 1, 1);
-    c.font = `${opts.italic ? "italic " : ""}${opts.weight ?? 800} ${size}px ${opts.font ?? "'Barlow Condensed', 'Arial Narrow', sans-serif"}`;
-    c.fillStyle = color;
-    c.textAlign = opts.align ?? "center";
-    c.textBaseline = "middle";
-    c.fillText(s, 0, 0);
+    c.translate(x, v);
+    c.scale(this.w / this.L / 1000, (this.h * 0.5) / FLANK / 1000);
+    c.rotate(lean);
+    draw(c);
+    c.restore();
+  }
+  /** The same on the plan view. angle 0 reads from the car's right-hand side. */
+  onPlan(s: number, z: number, angle: number, draw: (c: CanvasRenderingContext2D) => void) {
+    const c = this.ctx;
+    // The left chart is the plan turned half round.
+    const [x, v] = this.plan(s, this.right ? z : -z);
+    c.save();
+    c.translate(x, v);
+    c.scale(this.w / this.L / 1000, (this.h * 0.5) / PLAN / 1000);
+    c.rotate(angle + (this.right ? 0 : Math.PI));
+    draw(c);
     c.restore();
   }
   clip() {
     this.ctx.save();
     this.ctx.beginPath();
-    this.ctx.rect(0, this.top, W, BH);
+    this.ctx.rect(0, this.top, this.w, this.h);
     this.ctx.clip();
   }
 }
 
-function pattern(s: Side, l: Livery, shape: Shape, gtCar: boolean, modelled = false) {
+const face = "'Barlow Condensed', 'Arial Narrow', sans-serif";
+
+function text(
+  c: CanvasRenderingContext2D,
+  s: string,
+  size: number,
+  fill: string,
+  { weight = 800, italic = false, align = "center" as CanvasTextAlign, x = 0, y = 0, max = 0 } = {},
+) {
+  c.font = `${italic ? "italic " : ""}${weight} ${size}px ${face}`;
+  c.fillStyle = fill;
+  c.textAlign = align;
+  c.textBaseline = "middle";
+  if (max) c.fillText(s, x, y, max);
+  else c.fillText(s, x, y);
+}
+
+function design(k: Chart, l: Livery) {
   const { second, accent } = l;
-  const tc = shape.cockpit.roof;
+  const L = k.L;
   switch (l.pattern) {
     case "stripe":
-      s.rect(0, 0.93, 1, 1.01, accent);
-      s.rect(0, 0.425, 1, 0.445, accent);
-      s.rect(0, 0.2, 1, 0.3, second);
+      k.fillPlan([[0, 0], [L, 0], [L, 0.17], [0, 0.17]], second);
+      k.fillPlan([[0, 0.195], [L, 0.195], [L, 0.215], [0, 0.215]], accent);
+      k.fillSide([[0, 0], [L, 0], [L, 0.2], [L * 0.62, 0.17], [0, 0.17]], second);
+      k.fillSide([[0, 0.185], [L * 0.62, 0.185], [L, 0.215], [L, 0.235], [L * 0.62, 0.2], [0, 0.2]], accent);
       break;
-    case "split": {
-      s.poly(
-        [
-          [0, 0.2],
-          [0, 0.42],
-          [0.35, 0.46],
-          [0.7, 0.56],
-          [1, 0.62],
-          [1, 0.2],
-        ],
-        second,
-      );
-      s.poly(
-        [
-          [0, 0.42],
-          [0.35, 0.46],
-          [0.7, 0.56],
-          [1, 0.62],
-          [1, 0.645],
-          [0.7, 0.585],
-          [0.35, 0.485],
-          [0, 0.445],
-        ],
-        accent,
-      );
+    case "split":
+      k.fillSide([[0, 0], [0, 0.34], [L * 0.2, 0.33], [L * 0.45, 0.3], [L * 0.62, 0.42], [L * 0.76, 0.8], [L, 0.8], [L, 0]], second);
+      k.fillPlan([[L * 0.72, 1.05], [L * 0.8, 0.6], [L * 0.9, 0], [L, 0], [L, 1.05]], second);
+      k.fillSide([[0, 0.34], [L * 0.2, 0.33], [L * 0.45, 0.3], [L * 0.62, 0.42], [L * 0.76, 0.8], [L * 0.735, 0.8], [L * 0.605, 0.455], [L * 0.45, 0.335], [L * 0.2, 0.36], [0, 0.37]], accent);
+      k.fillPlan([[L * 0.697, 1.05], [L * 0.782, 0.6], [L * 0.885, 0], [L * 0.9, 0], [L * 0.8, 0.6], [L * 0.72, 1.05]], accent);
       break;
-    }
     case "fade": {
-      const g = s.ctx.createLinearGradient(s.px(0.25), 0, s.px(0.85), 0);
-      g.addColorStop(0, "rgba(0,0,0,0)");
-      g.addColorStop(1, second);
-      s.rect(0, 0.2, 1, 1.01, g as CanvasGradient);
-      for (let i = 0; i < 3; i++)
-        s.rect(0.05 + i * 0.012, 0.3, 0.056 + i * 0.012, 0.6, accent);
-      s.rect(0.62, 0.36, 0.98, 0.375, accent);
+      k.band([0, 0, 0], [L, L, L], k.fade(L * 0.42, L * 0.9, [[0, "rgba(0,0,0,0)"], [1, second]]));
+      // Speed lines thin out toward the nose.
+      for (let i = 0; i < 9; i++) {
+        const y = 0.2 + i * 0.055,
+          start = L * (0.4 + ((i * 37) % 11) * 0.018);
+        k.fillSide([[start, y], [L, y - 0.004], [L, y + 0.012], [start, y + 0.004]], k.fade(start, L, [[0, "rgba(0,0,0,0)"], [0.6, i % 3 ? second : accent], [1, i % 3 ? second : accent]]));
+      }
+      k.fillPlan([[0, 0], [L * 0.3, 0], [L * 0.27, 0.1], [0, 0.1]], accent);
       break;
     }
     case "slash":
-      s.poly(
-        [
-          [tc + 0.02, 0.2],
-          [tc + 0.14, 0.2],
-          [tc + 0.34, 1.01],
-          [tc + 0.22, 1.01],
-        ],
-        second,
-      );
-      s.poly(
-        [
-          [tc + 0.15, 0.2],
-          [tc + 0.17, 0.2],
-          [tc + 0.37, 1.01],
-          [tc + 0.35, 1.01],
-        ],
-        accent,
-      );
-      s.rect(0, 0.2, 1, 0.27, second);
+      k.band([L * 0.44, L * 0.6, L * 0.78], [L * 0.6, L * 0.76, L * 0.96], second);
+      k.band([L * 0.615, L * 0.775, L * 0.975], [L * 0.635, L * 0.795, L], accent);
+      k.band([L * 0.405, L * 0.565, L * 0.745], [L * 0.425, L * 0.585, L * 0.765], accent);
+      k.fillSide([[0, 0], [L, 0], [L, 0.14], [0, 0.14]], second);
       break;
     case "mstripes": {
-      const cols = ["#2a8be0", "#3b2a7a", "#e2231a"];
-      cols.forEach((c, i) => {
-        const o = i * 0.028;
-        s.poly(
-          [
-            [0.08 + o, 0.2],
-            [0.1 + o, 0.2],
-            [0.2 + o, 1.01],
-            [0.18 + o, 1.01],
-          ],
-          c,
-        );
-        s.rect(0.6, 0.94 - i * 0.025, 1, 0.96 - i * 0.025, c);
+      ["#4aa3e8", "#27336f", "#d9262b"].forEach((colour, i) => {
+        const o = i * 0.105;
+        k.band([L * 0.05 + o, L * 0.14 + o, L * 0.25 + o], [L * 0.05 + o + 0.1, L * 0.14 + o + 0.1, L * 0.25 + o + 0.1], colour);
+        k.fillSide([[L * 0.5, 0.16 + i * 0.03], [L, 0.24 + i * 0.045], [L, 0.28 + i * 0.045], [L * 0.5, 0.187 + i * 0.03]], colour);
       });
-      s.rect(0, 0.2, 1, 0.26, second);
+      k.fillSide([[0, 0], [L, 0], [L, 0.12], [0, 0.12]], second);
       break;
     }
     case "claw":
       for (let i = 0; i < 3; i++) {
-        const o = i * 0.03;
-        s.poly(
-          [
-            [0.74 + o, 0.3],
-            [0.755 + o, 0.3],
-            [0.79 + o, 0.62],
-            [0.775 + o, 0.62],
-          ],
-          accent,
-        );
+        const o = i * 0.17;
+        k.band([L * 0.6 + o, L * 0.69 + o, L * 0.8 + o], [L * 0.615 + o, L * 0.715 + o, L * 0.8 + o + 0.02], accent);
       }
-      s.rect(0, 0.2, 1, 0.3, second);
-      s.rect(0.1, 0.6, 0.35, 0.615, accent);
+      k.fillSide([[0, 0], [L, 0], [L, 0.19], [L * 0.5, 0.13], [0, 0.13]], second);
+      k.fillPlan([[0, 0], [L * 0.24, 0], [L * 0.1, 0.34], [0, 0.4]], second);
       break;
     case "shards":
-      s.poly(
-        [
-          [0.15, 0.2],
-          [0.45, 0.2],
-          [0.3, 0.62],
-        ],
-        second,
-      );
-      s.poly(
-        [
-          [0.55, 0.2],
-          [0.95, 0.2],
-          [0.85, 0.7],
-        ],
-        second,
-      );
-      s.poly(
-        [
-          [0.42, 0.2],
-          [0.47, 0.2],
-          [0.36, 0.55],
-        ],
-        accent,
-      );
-      s.poly(
-        [
-          [0.82, 0.2],
-          [0.86, 0.2],
-          [0.8, 0.58],
-        ],
-        accent,
-      );
+      k.fillSide([[L * 0.05, 0], [L * 0.4, 0], [L * 0.27, 0.62]], second);
+      k.fillSide([[L * 0.4, 0], [L * 0.44, 0], [L * 0.31, 0.62], [L * 0.27, 0.62]], accent);
+      k.band([L * 0.58, L * 0.72, L * 0.7], [L, L * 0.9, L * 0.86], second);
+      k.band([L * 0.54, L * 0.695, L * 0.68], [L * 0.57, L * 0.712, L * 0.693], accent);
+      k.fillPlan([[L * 0.05, 0], [L * 0.32, 0], [L * 0.16, 0.55]], second);
+      k.fillPlan([[L * 0.32, 0], [L * 0.36, 0], [L * 0.17, 0.62], [L * 0.16, 0.55]], accent);
       break;
     case "wave": {
-      const c = s.ctx;
-      const draw = (off: number, fill: string) => {
-        c.beginPath();
-        c.moveTo(s.px(0), s.py(0.2));
-        for (let i = 0; i <= 60; i++) {
-          const t = i / 60;
-          c.lineTo(
-            s.px(t),
-            s.py(0.4 + off + Math.sin(t * Math.PI * 3.2) * 0.09),
-          );
-        }
-        c.lineTo(s.px(1), s.py(0.2));
-        c.closePath();
-        c.fillStyle = fill;
-        c.fill();
-      };
-      draw(0.03, accent);
-      draw(0, second);
+      const line = (off: number) => Array.from({ length: 49 }, (_, i) => [(L * i) / 48, 0.33 + off + Math.sin((i / 48) * Math.PI * 2.7 + 0.5) * 0.12] as P);
+      k.fillSide([[0, 0], ...line(0.045), [L, 0]], accent);
+      k.fillSide([[0, 0], ...line(0.02), [L, 0]], second);
+      k.fillPlan([[0, 0], [L, 0], ...Array.from({ length: 25 }, (_, i) => [L * (1 - i / 24), 0.12 + 0.08 * Math.sin((i / 24) * Math.PI * 2)] as P)], second);
       break;
     }
     case "chevron":
       for (let i = 0; i < 4; i++) {
-        const t = 0.62 + i * 0.07;
-        s.poly(
-          [
-            [t, 0.2],
-            [t + 0.03, 0.2],
-            [t - 0.02, 0.45],
-            [t + 0.03, 0.7],
-            [t, 0.7],
-            [t - 0.05, 0.45],
-          ],
-          i === 0 ? accent : second,
-        );
+        const s = L * (0.56 + i * 0.085),
+          w = L * 0.04;
+        const fill = i ? second : accent;
+        k.fillSide([[s, 0.05], [s + w, 0.05], [s - L * 0.03 + w, 0.4], [s + L * 0.03 + w, 0.8], [s + L * 0.03, 0.8], [s - L * 0.03, 0.4]], fill);
+        k.fillPlan([[s + L * 0.03, 1.05], [s + L * 0.03 + w, 1.05], [s + L * 0.1 + w, 0], [s + L * 0.1, 0]], fill);
       }
-      s.rect(0, 0.2, 0.6, 0.26, second);
-      break;
-    default:
+      k.fillSide([[0, 0], [L * 0.52, 0], [L * 0.5, 0.15], [0, 0.15]], second);
       break;
   }
-  if (gtCar && modelled) s.rect(0, 0.2, 1, 0.245, "#15171b");
-  else if (gtCar) {
-    s.rect(0, 0.2, 1, 0.245, "#15171b");
-    // Carbon lower bumpers: the chin under the nose and the diffuser surround.
-    const rear = shape.body.frontAxle + shape.body.wheelbase / shape.body.length;
-    s.poly(
-      [
-        [rear + 0.105, 0.2],
-        [1, 0.2],
-        [1, 0.37],
-        [rear + 0.13, 0.33],
-      ],
-      "#14161a",
-    );
-    // Radiator exit in the bonnet, with its louvres.
-    const tf = shape.body.frontAxle;
-    s.poly(
-      [
-        [tf - 0.02, 0.915],
-        [tf + 0.05, 0.9],
-        [tf + 0.062, 1.01],
-        [tf - 0.02, 1.01],
-      ],
-      "#0c0e11",
-    );
-    for (let i = 0; i < 4; i++)
-      s.rect(tf - 0.008 + i * 0.016, 0.925, tf - 0.002 + i * 0.016, 1.01, "#2a2e35");
-    s.poly(
-      [
-        [0, 0.2],
-        [shape.body.frontAxle - 0.105, 0.2],
-        [shape.body.frontAxle - 0.115, 0.27],
-        [0, 0.31],
-      ],
-      "#14161a",
-    );
-  }
 }
 
-function windows(s: Side, shape: Shape) {
-  // Dark edge underneath the glazing; alpha openings remove the shell itself.
-  for (const panel of glazingPanels(shape)) s.poly(panel, "#0a1116");
+/** Number board: a panel in the class colour with the car's number. */
+function board(c: CanvasRenderingContext2D, n: string, colour: string, w: number, h: number) {
+  c.fillStyle = "#f4f4f2";
+  c.beginPath();
+  c.roundRect(-w / 2 - 6, -h / 2 - 6, w + 12, h + 12, 12);
+  c.fill();
+  c.fillStyle = colour;
+  c.beginPath();
+  c.roundRect(-w / 2, -h / 2, w, h, 8);
+  c.fill();
+  text(c, n, h * (n.length > 2 ? 0.86 : 1), "#ffffff", { weight: 800, italic: true, y: h * 0.045, max: w * 0.9 });
 }
 
-function numberPanels(
-  s: Side,
-  entry: Entry,
-  car: Car,
-  shape: Shape,
-  gtCar: boolean,
-) {
-  const panel = classPanel[car.category];
-  const tc = shape.cockpit.roof;
-  const n = entry.number;
-  if (gtCar) {
-    const t0 = shape.cockpit.from + 0.07,
-      t1 = t0 + 0.11;
-    s.round(t0, 0.27, t1, 0.43, 16, panel);
-    s.text(n, (t0 + t1) / 2, 0.35, n.length > 2 ? 58 : 70, "#fff", {
-      weight: 800,
-      italic: true,
-    });
-  } else {
-    const t0 = tc + 0.15,
-      t1 = t0 + 0.1;
-    s.round(t0, 0.47, t1, 0.66, 14, panel);
-    s.text(n, (t0 + t1) / 2, 0.565, n.length > 2 ? 54 : 66, "#fff", {
-      weight: 800,
-      italic: true,
-    });
-    s.round(0.09, 0.56, 0.16, 0.62, 8, panel);
-    s.text(n, 0.125, 0.59, 26, "#fff", { weight: 800, italic: true });
-  }
+function inkOn(hex: string) {
+  const c = new THREE.Color(hex);
+  return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b > 0.45 ? "#101216" : "#ffffff";
 }
 
-function lettering(
-  s: Side,
-  entry: Entry,
-  car: Car,
-  shape: Shape,
-  gtCar: boolean,
-  base: string,
-) {
-  const ink = inkOn(base);
-  const { from, to } = shape.cockpit;
-  if (gtCar) {
-    s.text(car.make.toUpperCase(), 0.72, 0.36, 44, ink, {
-      weight: 800,
-      stretch: 0.9,
-    });
-    s.text(entry.team.toUpperCase(), 0.3, 0.33, 22, ink, { weight: 700 });
-  } else {
-    s.text(car.make.toUpperCase(), 0.14 + 0.02, 0.33, 34, ink, {
-      weight: 800,
-      stretch: 0.9,
-    });
-    s.text(entry.team.toUpperCase(), 0.8, 0.33, 22, ink, { weight: 700 });
-  }
-  // Driver names below the side window, as on the real cars.
-  const names = entry.drivers.map(surname).join("  ·  ").toUpperCase();
-  s.text(names, (from + to) / 2 + 0.02, 0.705, 15, ink, {
-    weight: 700,
-    font: "'DM Sans', Arial, sans-serif",
-  });
-  // Tyre supplier on the lower flank.
-  s.text(car.tyres.toUpperCase(), gtCar ? 0.5 : 0.62, 0.25, 18, "#e8e8e8", {
-    weight: 800,
+/** Black or white, whichever reads against the paint already under a w x h box. */
+function inkUnder(c: CanvasRenderingContext2D, w: number, h: number) {
+  const m = c.getTransform();
+  const corners = [-1, 1].flatMap((u) => [-1, 1].map((v) => m.transformPoint({ x: (u * w) / 2, y: (v * h) / 2 })));
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  const x = Math.max(0, Math.floor(Math.min(...xs)));
+  const y = Math.max(0, Math.floor(Math.min(...ys)));
+  const { data } = c.getImageData(x, y, Math.max(1, Math.ceil(Math.max(...xs)) - x), Math.max(1, Math.ceil(Math.max(...ys)) - y));
+  const mean = [0, 0, 0];
+  for (let i = 0; i < data.length; i += 4) for (const k of [0, 1, 2]) mean[k] += data[i + k];
+  return inkOn(`#${mean.map((v) => Math.round(v / (data.length / 4)).toString(16).padStart(2, "0")).join("")}`);
+}
+
+/** Lettering in whichever ink reads against the paint it lands on. */
+function words(c: CanvasRenderingContext2D, copy: string, size: number, options: { weight?: number; italic?: boolean; max?: number; ink?: string }) {
+  const w = Math.min(options.max ?? Infinity, copy.length * size * 0.48);
+  text(c, copy, size, options.ink ?? inkUnder(c, w, size * 0.7), options);
+}
+
+/** The marshals' marks every car carries: extinguisher, kill switch, towing eye. */
+function safety(k: Chart, at: P) {
+  k.onSide(at[0], at[1], (c) => {
+    c.fillStyle = "#ffffff";
+    c.strokeStyle = "#d3161c";
+    c.lineWidth = 6;
+    c.beginPath();
+    c.arc(0, 0, 26, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    text(c, "E", 42, "#d3161c", { y: 3 });
+    c.translate(72, 0);
+    c.fillStyle = "#1f5fc4";
+    c.beginPath();
+    c.moveTo(0, -30);
+    c.lineTo(32, 26);
+    c.lineTo(-32, 26);
+    c.closePath();
+    c.fill();
+    c.fillStyle = "#ff3a2a";
+    c.beginPath();
+    c.moveTo(6, -16);
+    c.lineTo(-9, 8);
+    c.lineTo(1, 7);
+    c.lineTo(-5, 22);
+    c.lineTo(11, 0);
+    c.lineTo(1, 1);
+    c.closePath();
+    c.fill();
   });
 }
 
-export type LiveryCanvases = {
-  map: HTMLCanvasElement;
-  emissive: HTMLCanvasElement;
-  rough: HTMLCanvasElement;
-  openings: HTMLCanvasElement;
-};
-
-/**
- * `modelled` paints for a mesh from tools/blender: its glass, vents and lower
- * bumpers are real geometry, so nothing is painted or cut out for them.
- */
-export function paintLivery(
-  car: Car,
-  shape: Shape,
-  entry: Entry,
-  mode: PaintMode,
-  modelled = false,
-): LiveryCanvases {
+export function paintModel(car: Car, entry: Entry, mode: PaintMode, length: number, width = 4096) {
   const map = document.createElement("canvas");
-  map.width = W;
-  map.height = H;
-  const emissive = document.createElement("canvas");
-  emissive.width = W;
-  emissive.height = H;
-  const openings = document.createElement("canvas");
-  openings.width = W;
-  openings.height = H;
-  const actx = openings.getContext("2d")!;
-  actx.fillStyle = "#ffffff";
-  actx.fillRect(0, 0, W, H);
-  for (const side of [-1, 1] as const) {
-    const aperture = new Side(actx, side);
-    if (!modelled)
-      for (const panel of glazingPanels(shape)) aperture.poly(panel, "#000000");
-  }
-  const rough = document.createElement("canvas");
-  rough.width = W / 4;
-  rough.height = H / 4;
+  map.width = width;
+  map.height = width / 2;
   const ctx = map.getContext("2d")!;
-  const ectx = emissive.getContext("2d")!;
-  const rctx = rough.getContext("2d")!;
-  ectx.fillStyle = "#000";
-  ectx.fillRect(0, 0, W, H);
-  // Roughness (green channel): paint is glossy, carbon is satin.
-  rctx.fillStyle =
-    mode === "clay" ? "#d0d0d0" : mode === "carbon" ? "#8d8d8d" : "#686868";
-  rctx.fillRect(0, 0, rough.width, rough.height);
-  rctx.fillStyle = "#8a8a8a";
-  const rb = rough.height / 2;
-  rctx.fillRect(0, 0.78 * rb, rough.width, 0.22 * rb);
-  rctx.fillRect(0, rb + 0.78 * rb, rough.width, 0.22 * rb);
-
-  const gtCar = car.category === "LMGT3";
-  const base =
-    mode === "carbon"
-      ? "#23272d"
-      : mode === "clay"
-        ? "#d9dbe0"
-        : entry.livery.base;
-  for (const side of [-1, 1] as const) {
-    const s = new Side(ctx, side);
-    s.clip();
+  const emissive = document.createElement("canvas");
+  emissive.width = width / 4;
+  emissive.height = width / 8;
+  const glow = emissive.getContext("2d")!;
+  glow.fillStyle = "#000";
+  glow.fillRect(0, 0, emissive.width, emissive.height);
+  const gt = car.category === "LMGT3";
+  const base = mode === "carbon" ? "#1d2024" : mode === "clay" ? "#d9dbe0" : entry.livery.base;
+  const places = decalsFor(car.id, gt, length);
+  const panel = classPanel[car.category];
+  for (const right of [false, true]) {
+    const k = new Chart(ctx, right, length);
+    k.clip();
     ctx.fillStyle = base;
-    ctx.fillRect(0, s.top, W, BH);
-    if (mode === "carbon") {
-      // Small alternating diagonal bundles read as twill, without moire-heavy
-      // full-length stripes or a metallic appearance.
-      const tile = document.createElement("canvas");
-      tile.width = tile.height = 24;
-      const fibre = tile.getContext("2d")!;
-      fibre.fillStyle = "#242a2e";
-      fibre.fillRect(0, 0, 24, 24);
-      for (let y = 0; y < 24; y += 6)
-        for (let x = 0; x < 24; x += 6) {
-          fibre.fillStyle = ((x + y) / 6) % 4 < 2 ? "#343a3d" : "#181e22";
-          fibre.fillRect(x, y, 6, 6);
-          fibre.fillStyle = "rgba(160,171,178,.12)";
-          for (let line = 1; line < 6; line += 2)
-            fibre.fillRect(x + line, y, 0.7, 6);
-        }
-      const weave = ctx.createPattern(tile, "repeat")!;
-      weave.setTransform(new DOMMatrix().rotate(35));
-      ctx.fillStyle = weave;
-      ctx.fillRect(0, s.top, W, BH);
-    }
-    if (mode === "livery") pattern(s, entry.livery, shape, gtCar, modelled);
-    // Floor, wheel wells and lower sill.
-    s.rect(0, -0.01, 1, 0.2, "#14161a");
-    s.rect(0, 0.2, 1, gtCar ? 0.215 : 0.235, "#1b1e23");
-    if (!modelled) windows(s, shape);
+    ctx.fillRect(0, k.top, k.w, k.h);
     if (mode === "livery") {
-      numberPanels(s, entry, car, shape, gtCar);
-      lettering(s, entry, car, shape, gtCar, base);
+      design(k, entry.livery);
+      const [bs, by, bw, bh] = places.board;
+      k.onSide(bs, by, (c) => board(c, entry.number, panel, bw * 1000, bh * 1000));
+      const make = car.make.toUpperCase();
+      const [ms, my, mh] = places.make;
+      k.onSide(ms, my, (c) => words(c, make, mh * 1000, { weight: 800, italic: true }));
+      const [ts, ty, th] = places.team;
+      k.onSide(ts, ty, (c) => words(c, entry.team.toUpperCase(), th * 1000, { weight: 700, max: 900 }));
+      if (places.drivers) k.onSide(places.drivers[0], places.drivers[1], (c) => words(c, entry.drivers.map(surname).join("  ·  ").toUpperCase(), 44, { weight: 700, max: 900 }));
+      safety(k, places.safety);
+      if (places.nose) k.onPlan(places.nose[0], 0, -Math.PI / 2, (c) => board(c, entry.number, panel, places.nose![1] * 1000, places.nose![1] * 720));
+      if (places.roof) {
+        const [rs, rh] = places.roof;
+        // The number spans both charts, so its ink is chosen from one side only.
+        let ink = "";
+        k.onPlan(rs, 0.06, 0, (c) => (ink = inkUnder(c, rh * 600, 40)));
+        k.onPlan(rs, 0, -Math.PI / 2, (c) => words(c, entry.number, rh * 1000, { weight: 800, italic: true, ink }));
+      }
     } else if (mode === "carbon") {
-      s.text(
-        `${car.make} ${car.name}`.toUpperCase(),
-        0.62,
-        0.36,
-        30,
-        "#9aa3ad",
-        { weight: 700 },
-      );
+      const [ts, ty] = places.team;
+      k.onSide(ts, ty, (c) => text(c, `${car.make} ${car.name}`.toUpperCase(), 70, "#8b939c", { weight: 700 }));
     }
     ctx.restore();
-    const e = new Side(ectx, side);
-    e.clip();
     if (mode === "livery") {
-      // Illuminated number panels, as used for night running.
-      const tc = shape.cockpit.roof;
-      if (gtCar)
-        e.round(
-          shape.cockpit.from + 0.07,
-          0.27,
-          shape.cockpit.from + 0.18,
-          0.43,
-          16,
-          "#3a2a1a",
-        );
-      else e.round(tc + 0.15, 0.47, tc + 0.25, 0.66, 14, "#3a1f24");
+      const e = new Chart(glow, right, length);
+      e.clip();
+      const [bs, by, bw, bh] = places.board;
+      e.onSide(bs, by, (c) => {
+        c.fillStyle = "#4a4038";
+        c.fillRect(-bw * 500, -bh * 500, bw * 1000, bh * 1000);
+      });
+      glow.restore();
     }
-    ectx.restore();
   }
-  return { map, emissive, rough, openings };
+  return { map, emissive };
 }
 
-export function toTexture(c: HTMLCanvasElement, srgb = true) {
+export function toTexture(c: HTMLCanvasElement) {
   const t = new THREE.CanvasTexture(c);
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
-  t.needsUpdate = true;
   return t;
 }

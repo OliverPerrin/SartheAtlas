@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import type { Car } from "../data/cars.ts";
 import { buildStreamlines, speedColor } from "./aeroField.ts";
-import { useBody } from "./CarModel.tsx";
+import { useBody } from "./Part.tsx";
 import { useTeardown } from "./teardownLayout.ts";
 import type { LayoutTag, LayoutZone } from "./teardown.ts";
 import { systems } from "../data/systems.ts";
