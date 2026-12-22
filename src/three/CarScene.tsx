@@ -626,10 +626,13 @@ export function CarScene(p: SceneProps) {
   const [rendering, setRendering] = useState(true);
   const [waiting, setWaiting] = useState(false);
   const [detailRevision, setDetailRevision] = useState(0);
-  // The car whose file of internals did not arrive, and how often it was asked for.
-  const [insideMissing, setInsideMissing] = useState<string | null>(null);
+  // How many groups of parts are missing their file, and how often it was asked for.
+  const [insideMissing, setInsideMissing] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const reportMissing = useCallback(() => setInsideMissing(p.car.id), [p.car.id]);
+  const reportMissing = useCallback(() => {
+    setInsideMissing((n) => n + 1);
+    return () => setInsideMissing((n) => n - 1);
+  }, []);
   const detailReady = useCallback(
     () => setDetailRevision((value) => value + 1),
     [],
@@ -787,14 +790,13 @@ export function CarScene(p: SceneProps) {
             enableDamping
           />
         </Canvas>
-        {insideMissing === p.car.id && (
+        {insideMissing > 0 && (
           <div className="inside-missing" role="status">
             The parts under the bodywork did not load.
             <button
               className="btn small"
               onClick={() => {
                 retryCarMeshes();
-                setInsideMissing(null);
                 setAttempt((n) => n + 1);
               }}
             >

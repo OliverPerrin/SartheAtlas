@@ -28,8 +28,11 @@ export type ModelProps = {
   onHover: (id: SystemId | null) => void;
   fontsReady: boolean;
   onDetailReady?: () => void;
-  /** Told when the file with everything under the skin did not arrive. */
-  onInsideMissing?: () => void;
+  /**
+   * Told when parts are waiting on the file with everything under the skin and
+   * it did not arrive. Returns what to call once they no longer are.
+   */
+  onInsideMissing?: () => () => void;
   /** Counts the times the viewer has asked for a missing file again. */
   attempt?: number;
 };
@@ -184,28 +187,26 @@ export function CarAssembly({
 type InsideProps = {
   car: Car;
   attempt: number;
-  onMissing?: () => void;
+  onMissing?: () => () => void;
   children: (inside: CarMesh) => ReactNode;
 };
 
 /**
  * Whatever needs the file with everything under the skin, once it is here. The
- * car stays up without it.
+ * car stays up without it, and each new attempt starts afresh.
  */
-function Inside(props: InsideProps) {
+function Inside({ attempt, ...props }: InsideProps) {
   return (
-    <Suspense fallback={null}>
+    <Suspense key={attempt} fallback={null}>
       <Loaded {...props} />
     </Suspense>
   );
 }
 
-function Loaded({ car, attempt, onMissing, children }: InsideProps) {
+function Loaded({ car, onMissing, children }: Omit<InsideProps, "attempt">) {
   const inside = readCarMesh(modelUrl(car.id, "inside"));
   useRelease(inside);
-  useEffect(() => {
-    if (!inside) onMissing?.();
-  }, [inside, attempt, onMissing]);
+  useEffect(() => (inside ? undefined : onMissing?.()), [inside, onMissing]);
   return inside && children(inside);
 }
 
