@@ -366,7 +366,7 @@ function Model({
           (z * Math.cos(turn) - x * Math.sin(turn)) * lean,
         ],
         props.activeCorner,
-        { right: size.width > 1180 ? size.width - 300 : size.width - 6, names: size.width > 700 || distance < 4000 },
+        { right: size.width > 820 ? size.width - 300 : size.width - 6, names: size.width > 700 || distance < 4000 },
       );
       const plates: Parameters<typeof settlePlates>[0] = [];
       signs.plates.forEach((element, i) => {

@@ -213,6 +213,23 @@ export default function CircuitGeoMap(props: Props) {
   useLayoutEffect(() => {
     fit.current = fitCircuit;
   }, [fitCircuit]);
+  /** Flies to the chosen corner, if there is one. */
+  const showCorner = useRef(() => {});
+  useLayoutEffect(() => {
+    showCorner.current = () => {
+      const m = map.current;
+      const corner = props.track.corners.find((corner) => corner.name === props.activeCorner);
+      if (!m || !corner) return;
+      minimizeAttribution(m);
+      m.flyTo({
+        center: geoAt(props.track, corner.fraction),
+        zoom: 16.5,
+        pitch: tilted ? 55 : 0,
+        offset: [0, cornerShift(m.getContainer().clientWidth)],
+        duration: 900,
+      });
+    };
+  }, [props.activeCorner, props.track, tilted]);
   const onMapFocus = props.onMapFocus;
   const inspectPitLane = useCallback(() => {
     if (!pitLane || !map.current) return;
@@ -400,8 +417,10 @@ export default function CircuitGeoMap(props: Props) {
         }
       }
     });
+    let started = false;
     m.on("style.load", () => {
       if (!live) return;
+      started = true;
       m.addSource("route", { type: "geojson", data: currentRoad.current });
       installedRoad.current = currentRoad.current;
       const round = { "line-join": "round", "line-cap": "round" } as const;
@@ -565,7 +584,7 @@ export default function CircuitGeoMap(props: Props) {
             (z * Math.cos(turn) - x * Math.sin(turn)) * lean,
           ],
           p.activeCorner,
-          { right: width > 1180 ? width - 300 : width - 6, names: width > 700 || m.getZoom() > 14.2 },
+          { right: width > 820 ? width - 300 : width - 6, names: width > 700 || m.getZoom() > 14.2 },
         );
         settlePlates(
           classOrder.flatMap((cls) => {
@@ -641,19 +660,24 @@ export default function CircuitGeoMap(props: Props) {
       }
     });
     let resizeFit: number | undefined;
+    let width = host.current.clientWidth;
     const observer = new ResizeObserver(() => {
       m.resize();
       window.clearTimeout(resizeFit);
       resizeFit = window.setTimeout(() => {
-        if (
-          live &&
-          m.isStyleLoaded() &&
-          latest.current.cam === "overview" &&
-          !latest.current.activeCorner &&
-          latest.current.focusFraction == null &&
-          !pitInspection.current
-        )
-          fit.current();
+        const p = latest.current;
+        if (!live || !started || p.cam !== "overview") return;
+        const turned = m.getContainer().clientWidth !== width;
+        width = m.getContainer().clientWidth;
+        if (!p.activeCorner && !pitInspection.current) {
+          if (p.focusFraction == null) fit.current();
+          return;
+        }
+        // A phone turned on its side moves the panels, so aim again. A change of
+        // height alone is only the browser's own bars coming and going.
+        if (!turned) return;
+        if (p.activeCorner) showCorner.current();
+        else inspectPit.current();
       }, 250);
     });
     observer.observe(host.current);
@@ -854,19 +878,7 @@ export default function CircuitGeoMap(props: Props) {
   useEffect(() => {
     if (!ready || !map.current) return;
     arrange.current();
-    const corner = props.track.corners.find(
-      (corner) => corner.name === props.activeCorner,
-    );
-    if (corner) {
-      minimizeAttribution(map.current);
-      map.current.flyTo({
-        center: geoAt(props.track, corner.fraction),
-        zoom: 16.5,
-        pitch: tilted ? 55 : 0,
-        offset: [0, cornerShift(map.current.getContainer().clientWidth)],
-        duration: 900,
-      });
-    }
+    showCorner.current();
   }, [props.activeCorner, props.track, ready, tilted]);
   useEffect(() => {
     if (!ready || !map.current || props.focusFraction == null) return;

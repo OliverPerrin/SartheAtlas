@@ -87,7 +87,7 @@ export function lapFrame(width: number, height: number): Frame {
     pitch: narrow ? 34 : 46,
     padding: narrow
       ? { top: 168, bottom: 312, left: 52, right: 60 }
-      : { top: 104, bottom: 156, left: 70, right: width > 1180 ? 346 : 96 },
+      : { top: 104, bottom: 156, left: 70, right: 346 },
   };
 }
 
