@@ -41,47 +41,8 @@ export const droneLighting: Record<
 > = {
   day: { brightness: 1, saturation: 0.1, contrast: 0.06, hue: 0 },
   dusk: { brightness: 0.74, saturation: 0.05, contrast: 0.2, hue: -8 },
-  night: { brightness: 0.5, saturation: -0.45, contrast: 0.3, hue: 0 },
+  night: { brightness: 0.6, saturation: -0.4, contrast: 0.24, hue: 0 },
   dawn: { brightness: 0.7, saturation: -0.2, contrast: 0.12, hue: 6 },
-};
-// Haze at the horizon sells the altitude, and carries the colour of the hour.
-export const droneSkies: Record<Phase, Record<string, string | number>> = {
-  day: {
-    "sky-color": "#7fa6cf",
-    "horizon-color": "#f3d6ae",
-    "fog-color": "#d9c7a8",
-    "sky-horizon-blend": 0.7,
-    "horizon-fog-blend": 0.6,
-    "fog-ground-blend": 0.82,
-    "atmosphere-blend": 0,
-  },
-  dusk: {
-    "sky-color": "#3b3f78",
-    "horizon-color": "#ff8a3d",
-    "fog-color": "#c96a3c",
-    "sky-horizon-blend": 0.85,
-    "horizon-fog-blend": 0.75,
-    "fog-ground-blend": 0.7,
-    "atmosphere-blend": 0,
-  },
-  night: {
-    "sky-color": "#02040c",
-    "horizon-color": "#1b2550",
-    "fog-color": "#0b1024",
-    "sky-horizon-blend": 0.6,
-    "horizon-fog-blend": 0.5,
-    "fog-ground-blend": 0.8,
-    "atmosphere-blend": 0,
-  },
-  dawn: {
-    "sky-color": "#5f79b8",
-    "horizon-color": "#ffb3a6",
-    "fog-color": "#c9a7b4",
-    "sky-horizon-blend": 0.8,
-    "horizon-fog-blend": 0.7,
-    "fog-ground-blend": 0.72,
-    "atmosphere-blend": 0,
-  },
 };
 /** How strongly the circuit's own lighting shows: 0 by day, 1 at night. */
 export const droneLit = (phase: Phase) =>
@@ -90,7 +51,6 @@ export const droneLit = (phase: Phase) =>
 /** Paint the aerial photograph for the hour. `layer` is the raster layer id. */
 export function lightDroneMap(m: GeoMap, layer: string, phase: Phase) {
   const look = droneLighting[phase];
-  m.setSky(droneSkies[phase]);
   m.setPaintProperty(layer, "raster-brightness-max", look.brightness);
   m.setPaintProperty(layer, "raster-saturation", look.saturation);
   m.setPaintProperty(layer, "raster-contrast", look.contrast);
@@ -227,8 +187,9 @@ export function createDroneRig(
      * eases the same whatever the playback speed. A helicopter shot: tighter
      * in the slow corners, pulled back and flatter where the ground goes by
      * fastest, but never so close that a hairpin looks like a crawl.
+     * `low` puts the car that far below the middle, as a part of the height.
      */
-    chase(m: GeoMap, frame: DroneFrame, dt: number, height: number) {
+    chase(m: GeoMap, frame: DroneFrame, dt: number, height: number, low = 0.13) {
       const pace = smooth(Math.min(1, Math.max(0, (frame.kmh - 80) / 250)));
       const goalZoom = 18.9 - pace * 0.65;
       // Look where the line goes over the next second or so.
@@ -247,14 +208,15 @@ export function createDroneRig(
       // they stay readable from the air.
       scale = 1.45 + (19.25 - zoom) * 0.7;
       const view = bearing + Math.sin(drift / 11) * 12;
-      const tilt = 71 + pace * 4 + Math.sin(drift / 13) * 2;
+      // Low enough for the sky, and what hangs in it, to be in the picture.
+      const tilt = 75.5 + pace * 3 + Math.sin(drift / 13) * 1.5;
       // Frame the car in the lower part of the picture by aiming the camera
       // at the road ahead of it. (Map padding would do this too, but the sky
       // is drawn from the unpadded centre and leaves a blank band.)
       const metresPerPixel =
         (78271.517 * Math.cos((frame.latitude * Math.PI) / 180)) / 2 ** zoom;
       const lead =
-        (height * 0.13 * metresPerPixel) / Math.cos((tilt * Math.PI) / 180);
+        (height * low * metresPerPixel) / Math.cos((tilt * Math.PI) / 180);
       const rad = (view * Math.PI) / 180;
       m.jumpTo({
         center: unprojectXZ(

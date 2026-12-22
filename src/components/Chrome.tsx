@@ -1,16 +1,25 @@
-import { useEffect, useState } from "react";
-import { ArrowUp, Menu, Search, X } from "lucide-react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowUp, ChevronDown, Search, X } from "lucide-react";
 import { linkProps } from "../router.ts";
 import type { Page } from "../router.ts";
 import { reducedMotion, useLeMansTime } from "../motion.ts";
-import PhaseSwitch from "./PhaseSwitch.tsx";
+import { DayDial } from "./DayClock.tsx";
+import "../Header.css";
 
+export type MenuPage = "field" | "car" | "circuit";
 const nav: [Page, string][] = [
   ["field", "The field"],
-  ["car", "Car explorer"],
+  ["car", "The cars"],
   ["circuit", "The circuit"],
   ["about", "Sources"],
 ];
+const hasMenu = (page: Page): page is MenuPage =>
+  page === "field" || page === "car" || page === "circuit";
+
+// The menus' pictures and lists load the first time somebody reaches for them.
+const loadMenus = () => import("./NavMenu.tsx");
+const NavPanel = lazy(loadMenus);
+const NavSheet = lazy(() => loadMenus().then((m) => ({ default: m.NavSheet })));
 
 export function Brand() {
   return (
@@ -25,16 +34,14 @@ export function Brand() {
   );
 }
 
-export function Header({
-  page,
-  onSearch,
-}: {
-  page: Page;
-  onSearch: () => void;
-}) {
-  const [menu, setMenu] = useState(false);
+export function Header({ page, onSearch }: { page: Page; onSearch: () => void }) {
+  const [sheet, setSheet] = useState(false);
+  const [open, setOpen] = useState<MenuPage | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [hidden, setHidden] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLElement>(null);
+  const timer = useRef(0);
 
   useEffect(() => {
     let last = scrollY;
@@ -48,85 +55,162 @@ export function Header({
     addEventListener("scroll", onScroll, { passive: true });
     return () => removeEventListener("scroll", onScroll);
   }, []);
-  // A route change always closes the menu and shows the bar.
+  // A route change always closes the menus and shows the bar.
+  const close = useCallback(() => {
+    clearTimeout(timer.current);
+    setSheet(false);
+    setOpen(null);
+  }, []);
   const [shownPage, setShownPage] = useState(page);
   if (shownPage !== page) {
     setShownPage(page);
-    setMenu(false);
+    setSheet(false);
+    setOpen(null);
     setHidden(false);
   }
   useEffect(() => {
-    document.documentElement.classList.toggle("menu-open", menu);
-    if (!menu) return;
+    document.documentElement.classList.toggle("menu-open", sheet);
+    if (!sheet && !open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(false);
+      if (event.key !== "Escape") return;
+      if (open) root.current?.querySelector<HTMLElement>(`[data-menu="${open}"]`)?.focus();
+      close();
+    };
+    const onDown = (event: PointerEvent) => {
+      if (open && !root.current?.contains(event.target as Node)) setOpen(null);
     };
     addEventListener("keydown", onKey);
-    return () => removeEventListener("keydown", onKey);
-  }, [menu]);
+    addEventListener("pointerdown", onDown);
+    return () => {
+      removeEventListener("keydown", onKey);
+      removeEventListener("pointerdown", onDown);
+    };
+  }, [sheet, open, close]);
+
+  // The three class colours slide under whichever item is open or current.
+  const [hovered, setHovered] = useState<Page | null>(null);
+  const marked = open ?? hovered ?? page;
+  useLayoutEffect(() => {
+    const element = bar.current;
+    if (!element) return;
+    const place = () => {
+      const item = element.querySelector<HTMLElement>(`[data-item="${marked}"]`);
+      element.style.setProperty("--mark-x", `${item?.offsetLeft ?? 0}px`);
+      element.style.setProperty("--mark-w", `${item?.offsetWidth ?? 0}px`);
+      element.dataset.marked = item ? "true" : "false";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [marked]);
+
+  // A mouse opens a menu by resting on it; touch and keys use the arrow.
+  const aim = (next: MenuPage | null, delay: number) => {
+    clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setOpen(next), delay);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   return (
     <>
       <header
-        className={`header${scrolled || menu ? " scrolled" : ""}${hidden && !menu ? " tucked" : ""}`}
+        ref={root}
+        className={`header${scrolled || sheet ? " scrolled" : ""}${open ? " open" : ""}${hidden && !sheet && !open ? " tucked" : ""}`}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") void loadMenus();
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse") aim(null, 220);
+        }}
+        onBlur={(event) => {
+          if (open && event.relatedTarget && !root.current?.contains(event.relatedTarget as Node)) setOpen(null);
+        }}
       >
         <Brand />
-        <nav aria-label="Main" className="nav">
+        <nav aria-label="Main" className="nav" ref={bar} onPointerLeave={() => setHovered(null)}>
           {nav.map(([id, label]) => (
-            <a
+            <div
               key={id}
-              {...linkProps(id)}
-              aria-current={page === id ? "page" : undefined}
+              className="nav-item"
+              data-item={id}
+              onPointerEnter={(event) => {
+                if (event.pointerType !== "mouse") return;
+                setHovered(id);
+                aim(hasMenu(id) ? id : null, open ? 60 : 130);
+              }}
             >
-              {label}
-            </a>
+              <a
+                {...linkProps(id)}
+                aria-current={page === id ? "page" : undefined}
+                onClickCapture={close}
+              >
+                {label}
+              </a>
+              {hasMenu(id) && (
+                <button
+                  data-menu={id}
+                  aria-expanded={open === id}
+                  aria-controls="nav-panel"
+                  aria-label={`${label} menu`}
+                  onClick={() => {
+                    clearTimeout(timer.current);
+                    setOpen(open === id ? null : id);
+                  }}
+                  onKeyDown={(event) => {
+                    // The menu comes straight after its arrow for the keys too.
+                    const into = event.key === "ArrowDown" || (event.key === "Tab" && !event.shiftKey);
+                    const first = root.current?.querySelector<HTMLElement>("#nav-panel a, #nav-panel button");
+                    if (open !== id || !into || !first) return;
+                    event.preventDefault();
+                    first.focus();
+                  }}
+                >
+                  <ChevronDown size={14} />
+                </button>
+              )}
+            </div>
           ))}
+          <i className="nav-mark" aria-hidden="true" />
         </nav>
-        <div className="header-tools">
-          {page !== "car" && <PhaseSwitch compact className="header-phase" />}
-          <button
-            className="btn ghost icon"
-            onClick={onSearch}
-            aria-label="Search the atlas"
-            title="Search (press /)"
-          >
-            <Search size={18} />
+        {open && (
+          <Suspense fallback={null}>
+            <div
+              id="nav-panel"
+              className="nav-panel"
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") clearTimeout(timer.current);
+              }}
+            >
+              <NavPanel key={open} page={open} onGo={close} />
+            </div>
+          </Suspense>
+        )}
+        <div className="header-tools" onPointerEnter={() => open && aim(null, 60)}>
+          <button className="find" onClick={onSearch} aria-label="Search Sarthe Atlas" aria-keyshortcuts="/ Meta+K">
+            <Search size={16} />
+            <span>Cars, teams, drivers</span>
+            <kbd>/</kbd>
           </button>
+          {page !== "car" && <DayDial />}
           <button
-            className="btn ghost icon menu-btn"
-            aria-expanded={menu}
+            className="menu-btn"
+            aria-expanded={sheet}
             aria-controls="site-menu"
-            aria-label={menu ? "Close menu" : "Open menu"}
-            onClick={() => setMenu((open) => !open)}
+            aria-label={sheet ? "Close menu" : "Open menu"}
+            onPointerDown={() => void loadMenus()}
+            onClick={() => setSheet(!sheet)}
           >
-            {menu ? <X size={20} /> : <Menu size={20} />}
+            <i aria-hidden="true" />
           </button>
         </div>
       </header>
-      <div
-        id="site-menu"
-        className={`site-menu${menu ? " open" : ""}`}
-        inert={!menu}
-        aria-hidden={!menu}
-      >
-        <nav aria-label="Site menu">
-          {[["home", "Home"] as [Page, string], ...nav].map(([id, label]) => (
-            <a
-              key={id}
-              {...linkProps(id)}
-              aria-current={page === id ? "page" : undefined}
-            >
-              {label}
-            </a>
-          ))}
-        </nav>
-        {page !== "car" && (
-          <div className="site-menu-light">
-            <span className="label">Time of day</span>
-            <PhaseSwitch />
-          </div>
-        )}
-      </div>
+      {open && <div className="nav-scrim" aria-hidden="true" />}
+      {sheet && (
+        <Suspense fallback={<div className="site-menu" id="site-menu" />}>
+          <NavSheet page={page} onGo={close} onSearch={() => { close(); onSearch(); }} />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -147,10 +231,10 @@ export function Footer() {
         <nav aria-label="Explore">
           <h2>Explore</h2>
           <a {...linkProps("field")}>The field</a>
-          <a {...linkProps("car")}>Car explorer</a>
+          <a {...linkProps("car")}>The cars</a>
           <a {...linkProps("circuit")}>The circuit</a>
           <a {...linkProps("car", { car: "ferrari", view: "garage" })}>
-            Teardown studio
+            A car in parts
           </a>
         </nav>
         <nav aria-label="Project">

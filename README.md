@@ -6,6 +6,8 @@ An independent, open-source Le Mans car and circuit explorer. Take apart 18 car 
 
 **[Open the live site →](https://sartheatlas.vercel.app)**
 
+[![The home page at dusk: a Ferrari 499P under the bridge, with a clock that runs the light through the race](docs/media/home.jpg)](https://sartheatlas.vercel.app)
+
 | Engineering studies | Circuit atlas |
 | --- | --- |
 | [![Ferrari 499P powertrain study with numbered callouts matching the component list](docs/media/engineering-study.jpg)](https://sartheatlas.vercel.app/?page=car&car=ferrari&view=study) | [![Circuit de la Sarthe over aerial imagery with the lap simulation](docs/media/circuit-atlas.jpg)](https://sartheatlas.vercel.app/?page=circuit) |
@@ -52,13 +54,14 @@ The catalogue is a dated provisional snapshot, not a live entry list. Keep sourc
 - Detailed cockpit, pedal box, powertrain and running-gear close views; removable bodywork and wheels expose the mechanical assemblies.
 - Numbered on-model callouts name the parts of the selected system and match the numbered component list beside the viewer.
 - Teardown studio, linkable with `view=garage`, `view=build` or `view=tunnel`:
-  - **Garage** lays every mounted assembly out in primer on a taped pit-garage floor, grouped and labelled by system.
+  - **Laid out** puts every mounted assembly in primer on a taped pit-garage floor, grouped and labelled by system.
   - **Build** plays a scrubbable nine-step assembly in build order (structure → corners → powertrain → energy → cooling → driver station → bodywork → wing → wheels) into an empty bay, with a caption per step; the livery goes on with the panels.
   - **Wind tunnel** draws speed-coloured streamlines and particles around each car's shape: over the roof, past the flanks, through the underfloor and diffuser, over the wing and off its tips. It is a geometric illustration, not CFD, and becomes static when reduced motion is requested.
 - Open housings cuts the engine and gearbox castings in half to show pistons, rods, crank, cams, valves, water jackets, shafts and gear pairs. Internal dimensions, ratios and timing are illustrative.
 - Team-inspired colour studies and Ferrari number / palette options.
 - 18 attributed creator-hosted exteriors on Sketchfab as a second view for comparison, with explicit year and variant caveats.
-- Georeferenced Circuit de la Sarthe atlas with IGN aerial photography, real ground relief, mapped buildings, selectable corners and an interactive elevation profile. The sourced pit route includes entry and exit, with overhead inspection and close-up controls. "Follow the car" flies the same drone as the homepage over the map, and a separate 3D track view keeps the class lap animation.
+- Georeferenced Circuit de la Sarthe atlas with IGN aerial photography, real ground relief, mapped buildings, selectable corners and an interactive elevation profile. The sourced pit route includes entry and exit, with overhead inspection and close-up controls. "Ride along" follows a car round the lap in either view. Both share one clock, with the whole lap drawn as a speed trace to scrub through.
+- A scale model of the circuit in 3D: measured ground, mapped woods, hedges, roads and buildings, at any hour of the race.
 - Lap model per class built from grip, downforce, power, drag and braking along an illustrative driving line, so top speeds and corner speeds are close to real figures (`npm run lap:table` prints them). It is a model, not telemetry.
 - Responsive layout, accessible HTML alternatives for component and corner selection, WebGL fallback, source notes and asset provenance.
 - Data-integrity tests and GitHub Actions build / lint / test checks.
@@ -77,7 +80,7 @@ The circuit now uses IGN orthorectified aerial imagery, RGE ALTI ground elevatio
 
 ## Experience and rendering
 
-- Photo-led homepage whose light follows the race: day, dusk, night and dawn each have their own photograph, colour grade and live effects (sun and dust, headlight trails, stars, mist), and the same switch relights the aerial lap, the studio and the car stills.
+- A home page lit for any hour of the race. One scene is rendered light by light in Blender (`tools/hero`) and mixed in the browser, so the sun, floodlights and headlamps change smoothly from 16:00 to 16:00. The same clock lights the map, the scale model and the car stills.
 - Aerial lap: a chase camera over IGN imagery follows 3D car studies drawn inside the map at real speed from the start line, with brake lights, headlight beams and a lit circuit after dark.
 - One interface system across every page: Saira and Geist, class-coloured number plates, one set of buttons and toggles, and red as the only action colour.
 - All 18 cars are written as Python and built headless in Blender (`tools/blender`, `npm run models:build`): a smooth body with real openings cut through it, a cabin, and a full set of parts underneath. Each car ships as four compressed meshes, so opening a page loads the exterior and cabin (about 1 MB) and the rest (about 2 MB) arrives when the car is first opened up.

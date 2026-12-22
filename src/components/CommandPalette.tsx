@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, CornerDownLeft, Search } from "lucide-react";
+import type { CSSProperties } from "react";
+import { CornerDownLeft, Search } from "lucide-react";
 import { carById, cars, classInfo, classOrder } from "../data/cars.ts";
+import { outline } from "../data/circuitOutline.ts";
 import { entries } from "../data/entries.ts";
 import { navigate } from "../router.ts";
 import type { Page } from "../router.ts";
 import { CloseButton } from "./Chrome.tsx";
+import StudyImage from "./StudyImage.tsx";
 import "./CommandPalette.css";
 
 type Item = {
@@ -13,6 +16,9 @@ type Item = {
   label: string;
   hint: string;
   color?: string;
+  /** A number plate, or a picture of the car, in front of the name. */
+  badge?: string;
+  image?: string;
   keywords: string;
   go: () => void;
 };
@@ -25,11 +31,11 @@ const fold = (value: string) =>
 
 function buildItems(): Item[] {
   const pages: [Page, string, string][] = [
-    ["home", "Home", "The endurance explorer"],
+    ["home", "Home", "Le Mans through the 24 hours"],
     ["field", "The 2026 field", "62 entries, three classes"],
-    ["car", "Car explorer", "Exteriors and engineering studies"],
-    ["circuit", "Circuit de la Sarthe", "Aerial atlas and lap study"],
-    ["about", "Sources & accuracy", "Where every fact comes from"],
+    ["car", "The cars", "Turn them, open them, take them apart"],
+    ["circuit", "The circuit", "The whole lap on aerial photography"],
+    ["about", "Sources and accuracy", "Where every fact comes from"],
   ];
   return [
     ...pages.map(([page, label, hint]) => ({
@@ -53,32 +59,56 @@ function buildItems(): Item[] {
       id: `car-${car.id}`,
       group: "Cars",
       label: `${car.make} ${car.name}`,
-      hint: `${car.category} · ${car.engine.label}`,
+      hint: `${car.category}, ${car.engine.label}`,
+      image: car.id,
       color: classInfo[car.category].color,
       keywords: `${car.make} ${car.name} ${car.category} ${car.platform} ${car.engine.label}`,
       go: () => navigate("car", { car: car.id }),
     })),
     ...(
       [
-        ["garage", "Teardown · garage layout"],
-        ["build", "Teardown · build sequence"],
-        ["tunnel", "Teardown · wind tunnel"],
+        ["garage", "A car laid out in parts"],
+        ["build", "Watch a car being built"],
+        ["tunnel", "A car in the wind tunnel"],
       ] as const
     ).map(([view, label]) => ({
       id: `view-${view}`,
-      group: "Studio",
+      group: "Take a car apart",
       label,
-      hint: "Ferrari 499P engineering study",
-      keywords: `${label} teardown studio engineering ${view}`,
+      hint: "Ferrari 499P",
+      keywords: `${label} teardown studio engineering garage ${view}`,
       go: () => navigate("car", { car: "ferrari", view }),
+    })),
+    ...(
+      [
+        ["3d", "Scale model of the circuit", "Terrain, woods and buildings in 3D"],
+        ["ride", "Ride along for a lap", "Follow a car round the circuit"],
+      ] as const
+    ).map(([view, label, hint]) => ({
+      id: `circuit-${view}`,
+      group: "The circuit",
+      label,
+      hint,
+      keywords: `${label} ${hint} lap onboard chase`,
+      go: () => navigate("circuit", { view }),
+    })),
+    ...outline.corners.map((corner) => ({
+      id: `corner-${corner.number}`,
+      group: "Corners",
+      label: corner.name,
+      hint: `Corner ${corner.number}`,
+      badge: String(corner.number),
+      keywords: `${corner.name} corner turn ${corner.number}`,
+      go: () => navigate("circuit", { corner: corner.name }),
     })),
     ...entries.map((entry) => {
       const car = carById(entry.carId)!;
       return {
         id: `entry-${entry.number}`,
         group: "Entries",
-        label: `#${entry.number} ${entry.team}`,
-        hint: `${car.make} ${car.name} · ${entry.drivers.join(", ")}`,
+        label: entry.team,
+        badge: entry.number,
+        hint: `${car.make} ${car.name}: ${entry.drivers.join(", ")}`,
         color: classInfo[car.category].color,
         keywords: `#${entry.number} ${entry.number} ${entry.team} ${car.make} ${car.name} ${entry.nation} ${entry.drivers.join(" ")}`,
         go: () => navigate("car", { car: car.id, entry: entry.number }),
@@ -96,7 +126,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
   const results = useMemo(() => {
     const terms = fold(query.trim()).split(/\s+/).filter(Boolean);
     if (!terms.length)
-      return items.filter((item) => item.group !== "Entries").slice(0, 14);
+      return items.filter((item) => item.group !== "Entries" && item.group !== "Corners");
     return items
       .map((item) => {
         const haystack = fold(item.keywords);
@@ -157,7 +187,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         className="cmdp"
         role="dialog"
         aria-modal="true"
-        aria-label="Search the atlas"
+        aria-label="Search Sarthe Atlas"
         onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={onKey}
       >
@@ -172,7 +202,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
               results[active] ? `palette-${results[active].id}` : undefined
             }
             aria-autocomplete="list"
-            placeholder="Search cars, entries, drivers, pages…"
+            placeholder="Cars, teams, drivers, corners"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -198,19 +228,22 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
                   aria-selected={index === active}
                   data-index={index}
                   className="cmdp-item"
+                  style={{ "--cls": item.color } as CSSProperties}
                   onMouseMove={() => setActive(index)}
                   onClick={() => choose(item)}
                 >
-                  <i style={{ background: item.color ?? "var(--accent)" }} />
+                  {item.image ? (
+                    <StudyImage car={item.image} alt="" />
+                  ) : item.badge ? (
+                    <b className={`plate small${item.color ? "" : " corner"}`}>{item.badge}</b>
+                  ) : (
+                    <i />
+                  )}
                   <span>
                     <strong>{item.label}</strong>
                     <small>{item.hint}</small>
                   </span>
-                  {index === active ? (
-                    <CornerDownLeft size={14} />
-                  ) : (
-                    <ArrowUpRight size={14} />
-                  )}
+                  {index === active && <CornerDownLeft size={16} />}
                 </div>
               </li>
             );
@@ -224,7 +257,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
         <div className="cmdp-foot">
           <span>
             <kbd>↑</kbd>
-            <kbd>↓</kbd> navigate
+            <kbd>↓</kbd> move
           </span>
           <span>
             <kbd>↵</kbd> open

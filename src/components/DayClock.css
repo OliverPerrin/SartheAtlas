@@ -1,0 +1,522 @@
+/* ==========================================================================
+   The 24 hours as an instrument: the sun's real path over the circuit, the
+   sky's colour along the horizon, and the hour in figures.
+   ========================================================================== */
+.sun-path {
+  --x: 0%;
+  --y: 20%;
+  --sun: #ffd27a;
+  position: relative;
+  height: 74px;
+}
+.sun-path svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sun-path-line {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+.sun-path-horizon {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.34);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  vector-effect: non-scaling-stroke;
+}
+/* The sun: a small hot disc and the light round it. */
+.sun-body {
+  position: absolute;
+  left: var(--x);
+  top: var(--y);
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 34%, var(--sun) 72%);
+  box-shadow:
+    0 0 0 5px color-mix(in srgb, var(--sun) 28%, transparent),
+    0 0 26px 8px color-mix(in srgb, var(--sun) 60%, transparent);
+  pointer-events: none;
+}
+.sun-body img {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 26px;
+  height: 26px;
+  translate: -50% -50%;
+  opacity: 0;
+}
+.sun-path[data-body="moon"] .sun-body {
+  background: none;
+  box-shadow: 0 0 30px 6px rgba(140, 170, 255, 0.45);
+}
+.sun-path[data-body="moon"] .sun-body img {
+  opacity: 1;
+}
+.sun-mark {
+  position: absolute;
+  bottom: calc(100% - 68% + 7px);
+  padding-left: 14px;
+  font: 500 12px/1 var(--wide);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.78);
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Both sit in the empty air over the night, clear of the sun's own path. */
+.sun-mark.rise {
+  padding: 0 14px 0 0;
+  translate: -100% 0;
+}
+.sun-mark b {
+  font-weight: 700;
+  color: #fff;
+}
+/* The control itself is a plain range input laid over the drawing. */
+.sun-range {
+  position: absolute;
+  inset: -8px 0;
+  width: 100%;
+  height: calc(100% + 16px);
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  cursor: grab;
+  touch-action: pan-y;
+  outline: none;
+}
+.sun-range:active {
+  cursor: grabbing;
+}
+.sun-range::-webkit-slider-runnable-track {
+  height: 100%;
+  background: none;
+}
+.sun-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 1px;
+  height: 100%;
+  background: none;
+}
+.sun-range::-moz-range-track {
+  background: none;
+}
+.sun-range::-moz-range-thumb {
+  width: 1px;
+  height: 100%;
+  border: 0;
+  background: none;
+}
+.sun-path:has(.sun-range:focus-visible) .sun-body {
+  outline: 2px solid #fff;
+  outline-offset: 7px;
+}
+
+/* ---------- Timeline: path, colour strip, hours ---------- */
+.day-timeline {
+  position: relative;
+  min-width: 0;
+}
+.day-timeline .sun-path::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: var(--x);
+  bottom: -1px;
+  margin-left: -5px;
+  border: solid transparent;
+  border-width: 6px 5px 0;
+  border-top-color: #fff;
+  pointer-events: none;
+}
+.day-timeline .sun-body {
+  z-index: 3;
+}
+/* The moon hangs low enough to mark the strip itself. */
+.day-timeline .sun-path[data-body="moon"]::before,
+.day-timeline .sun-path[data-body="moon"]::after {
+  display: none;
+}
+.day-zones {
+  position: relative;
+  height: 30px;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.day-zones button {
+  position: absolute;
+  inset-block: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  font: 600 13px/1 var(--wide);
+  color: #fff;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, 0.55);
+}
+.day-zones button svg {
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5));
+}
+.day-zones button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s;
+}
+.day-zones button:hover::before {
+  background: rgba(255, 255, 255, 0.16);
+}
+.day-zones button[aria-pressed="true"]::before {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.day-zones button:focus-visible {
+  outline-offset: 3px;
+}
+/* The hour line drops from the sun through the strip. */
+.day-timeline .sun-path::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: var(--x);
+  top: calc(var(--y) + 12px);
+  bottom: 3px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: #fff;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.day-ticks {
+  position: relative;
+  height: 20px;
+}
+.day-ticks span {
+  position: absolute;
+  top: 7px;
+  translate: -50% 0;
+  font: 500 12px/1 var(--wide);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.66);
+}
+.day-ticks span:first-child {
+  translate: 0 0;
+}
+.day-ticks span:last-child {
+  translate: -100% 0;
+}
+
+/* ---------- The large instrument ---------- */
+.day-clock {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 16px clamp(24px, 3vw, 52px);
+  color: #fff;
+}
+.day-read {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+.day-read strong {
+  font: 700 clamp(48px, 5vw, 80px) / 0.8 var(--wide);
+  font-stretch: 112%;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.day-read span {
+  font: 500 14px/1.3 var(--wide);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+}
+.day-read b {
+  margin-right: 6px;
+  font-weight: 700;
+  color: #fff;
+}
+.day-actions {
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+  padding-bottom: 6px;
+}
+.day-run,
+.day-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--r-ctl);
+  font: 600 13.5px/1 var(--wide);
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  white-space: nowrap;
+  transition: background-color 0.15s;
+}
+.day-run {
+  background: #fff;
+  color: #0a0a0c;
+}
+.day-run:hover {
+  background: #dcdcd8;
+}
+.day-now {
+  background: rgba(10, 10, 14, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.26);
+}
+.day-now:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.day-now b {
+  margin-left: auto;
+}
+.day-now i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ---------- One line, over a picture ---------- */
+.day-strip {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 230px) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 18px 8px 8px;
+  border-radius: 12px;
+  background: rgba(10, 10, 12, 0.74);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  color: #fff;
+}
+.day-strip button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+  transition: background-color 0.15s;
+}
+.day-strip button:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.day-strip .sun-path {
+  height: 38px;
+}
+.day-strip .sun-body {
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+}
+.day-strip .sun-body img {
+  width: 18px;
+  height: 18px;
+}
+.day-strip p {
+  min-width: 9.6ch;
+  font: 500 14px/1 var(--wide);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.78);
+}
+.day-strip b {
+  margin-right: 4px;
+  font-weight: 700;
+  color: #fff;
+}
+
+/* ---------- In the header ---------- */
+.day-dial {
+  position: relative;
+}
+.day-dial-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--r-ctl);
+  color: var(--text);
+  transition: background-color 0.15s;
+}
+.day-dial-button:hover,
+.day-dial-button[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.1);
+}
+.day-dial-button b {
+  font: 600 14px/1 var(--wide);
+  font-variant-numeric: tabular-nums;
+  min-width: 5ch;
+  text-align: left;
+}
+.sun-path.mini {
+  width: 54px;
+  height: 24px;
+}
+.mini .sun-body {
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  box-shadow: 0 0 10px 3px color-mix(in srgb, var(--sun) 55%, transparent);
+}
+.mini .sun-body img {
+  width: 13px;
+  height: 13px;
+}
+.sun-path.mini[data-body="moon"] .sun-body {
+  box-shadow: 0 0 10px 2px rgba(140, 170, 255, 0.5);
+}
+.day-pop {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 12px);
+  right: 0;
+  width: min(500px, calc(100vw - 32px));
+  padding: 22px 22px 16px;
+  border-radius: 12px;
+  background: #101014;
+  box-shadow:
+    inset 0 0 0 1px var(--line2),
+    0 24px 60px rgba(0, 0, 0, 0.55);
+  animation: day-pop 0.22s var(--ease);
+}
+@keyframes day-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+.day-panel {
+  display: grid;
+  gap: 14px;
+  color: #fff;
+}
+.day-panel .day-read {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 0;
+}
+.day-panel .day-read strong {
+  font-size: 38px;
+  line-height: 1;
+}
+.day-panel .day-read span {
+  white-space: normal;
+}
+.day-panel .day-actions {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0;
+}
+.day-panel .day-now {
+  flex: 1;
+}
+
+@media (max-width: 1180px) {
+  .day-clock {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .day-clock .day-actions {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    justify-content: flex-end;
+    align-items: end;
+  }
+  .day-clock .day-timeline {
+    grid-column: 1 / -1;
+  }
+}
+/* Narrow zones keep their picture and drop their word. */
+@media (max-width: 900px) {
+  .zone-dusk span,
+  .zone-dawn span,
+  .sun-mark span {
+    display: none;
+  }
+  .sun-mark {
+    padding-left: 10px;
+  }
+  .sun-mark.rise {
+    padding-right: 10px;
+  }
+}
+.day-pop .sun-mark span,
+.day-pop .zone-dusk span,
+.day-pop .zone-dawn span {
+  display: none;
+}
+@media (max-width: 620px) {
+  .day-clock {
+    gap: 12px 16px;
+  }
+  .day-clock .day-read strong {
+    font-size: 44px;
+  }
+  .day-clock .day-read span {
+    font-size: 13px;
+  }
+  .day-clock .day-run {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+  .day-clock .day-run span,
+  .day-clock .day-now {
+    display: none;
+  }
+  .day-clock .sun-path {
+    height: 58px;
+  }
+  .day-zones {
+    height: 34px;
+  }
+  .day-clock .day-ticks span:nth-child(even) {
+    display: none;
+  }
+  .day-dial-button b {
+    display: none;
+  }
+  .day-dial-button {
+    padding: 0 8px;
+  }
+  .day-pop {
+    position: fixed;
+    top: calc(var(--header) + 6px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    padding: 18px 16px 14px;
+  }
+  .day-panel .day-now,
+  .day-panel .day-run {
+    flex: 1;
+    justify-content: center;
+    padding: 0 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .day-pop {
+    animation: none;
+  }
+}

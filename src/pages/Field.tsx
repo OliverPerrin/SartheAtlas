@@ -1,4 +1,4 @@
-import { Search, X } from "lucide-react";
+import { ArrowDownUp, CarFront, Hash, Search, X } from "lucide-react";
 import {
   carById,
   cars,
@@ -139,21 +139,20 @@ export default function Field({ params }: { params: URLSearchParams }) {
         </p>
       </div>
       <div className="toolbar">
-        <div className="seg" role="group" aria-label="Filter by class">
+        <div className="tabs" role="group" aria-label="Filter by class">
           {(["All", ...classOrder] as Filter[]).map((f) => (
             <button
               key={f}
               aria-pressed={filter === f}
               style={
-                f !== "All"
-                  ? ({ "--cls": classInfo[f].color } as React.CSSProperties)
-                  : undefined
+                {
+                  "--cls": f === "All" ? "var(--tricolor)" : classInfo[f].color,
+                } as React.CSSProperties
               }
               onClick={() => update({ filter: f })}
             >
-              {f !== "All" && <i className="dot" />}
               {f}
-              <span className="seg-count">{countIn(f)}</span>
+              <small>{countIn(f)}</small>
             </button>
           ))}
         </div>
@@ -164,12 +163,13 @@ export default function Field({ params }: { params: URLSearchParams }) {
               aria-pressed={mode === m}
               onClick={() => update({ mode: m })}
             >
-              {m === "entries" ? "Entries" : "Car designs"}
+              {m === "entries" ? <Hash size={15} /> : <CarFront size={16} />}
+              <span>{m === "entries" ? "Entries" : "Car designs"}</span>
             </button>
           ))}
         </div>
         <label className="search">
-          <Search size={16} />
+          <Search size={17} />
           <input
             type="search"
             aria-label="Search the field"
@@ -184,7 +184,8 @@ export default function Field({ params }: { params: URLSearchParams }) {
           )}
         </label>
         <label className="select">
-          <span>Sort by</span>
+          <ArrowDownUp size={17} aria-hidden="true" />
+          <span>Sort</span>
           <select
             aria-label="Sort the field"
             value={sort}

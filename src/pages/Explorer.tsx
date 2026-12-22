@@ -22,12 +22,15 @@ import {
   Ruler,
   ScanEye,
   Sun,
-  Search,
   Maximize,
   Minimize,
-  X,
-  MousePointer2,
   PackageOpen,
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  Wind,
+  Wrench,
 } from "lucide-react";
 import { carById, cars, classInfo, classOrder } from "../data/cars.ts";
 import type { Car, ClassName } from "../data/cars.ts";
@@ -60,7 +63,8 @@ import EngineeringDetailPanel from "../components/EngineeringDetailPanel.tsx";
 import type { Preset } from "../three/cameraPresets.ts";
 import type { PaintMode } from "../three/livery.ts";
 import { linkProps, navigate } from "../router.ts";
-import Silhouette from "../components/Silhouette.tsx";
+import RailButton from "../components/RailButton.tsx";
+import StudyImage from "../components/StudyImage.tsx";
 import { useFonts } from "../components/useFonts.ts";
 import { useCoarsePointer } from "../components/useCoarsePointer.ts";
 import ExteriorViewer from "../ExteriorViewer.tsx";
@@ -94,35 +98,6 @@ const groups: Group[] = [
 ];
 
 type Tab = "part" | "car" | "entry";
-
-function Toggle({
-  on,
-  onClick,
-  label,
-  icon,
-  kbd,
-  disabled = false,
-}: {
-  on: boolean;
-  onClick: () => void;
-  label: string;
-  icon: React.ReactNode;
-  kbd?: string;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      className={`tool ${on ? "on" : ""}`}
-      aria-pressed={on}
-      disabled={disabled}
-      onClick={onClick}
-      title={kbd ? `${label} (${kbd})` : label}
-    >
-      {icon}
-      <span>{label}</span>
-    </button>
-  );
-}
 
 export default function Explorer({ params }: { params: URLSearchParams }) {
   const car: Car = carById(params.get("car")) ?? cars[0];
@@ -167,14 +142,19 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   const [exterior, setExterior] = useState(startHosted);
   const [showArtistFilm, setShowArtistFilm] = useState(false);
   const showingFilm = exterior && Boolean(ref?.film) && showArtistFilm;
-  const [query, setQuery] = useState("");
   const [fullscreen, setFullscreen] = useState(false);
   const stageRef = useRef<HTMLElement>(null);
-  const visibleCars = cars.filter(
-    (c) =>
-      c.category === car.category &&
-      `${c.make} ${c.name}`.toLowerCase().includes(query.toLowerCase()),
-  );
+  const openCar = useRef<HTMLLIElement>(null);
+  // Keep the open car in sight in the garage, sideways on a phone.
+  useEffect(() => {
+    const row = openCar.current;
+    const shelf = row?.parentElement;
+    if (!row || !shelf) return;
+    shelf.scrollTo({
+      left: row.offsetLeft - (shelf.clientWidth - row.offsetWidth) / 2,
+      top: row.offsetTop - (shelf.clientHeight - row.offsetHeight) / 2,
+    });
+  }, [car.id]);
 
   useEffect(() => {
     const update = () =>
@@ -196,7 +176,6 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   );
 
   const go = (c: Car, e?: Entry) => {
-    if (c.category !== car.category) setQuery("");
     if (e) setExterior(false);
     navigate(
       "car",
@@ -231,6 +210,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   }, [studio, urlView, car.id, params]);
 
   const enterStudio = (mode: StudioMode) => {
+    if (exterior) setTab("part");
     setStudio(mode);
     setExterior(false);
     setSpin(false);
@@ -350,105 +330,102 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   const cls = classInfo[car.category];
   const stage = stageAt(exploded);
 
+  const hostedNote = showingFilm ? ref.film?.note : ref?.note;
+  const modes: { id: StudioMode | "hosted"; label: string; Icon: typeof Box }[] = [
+    { id: "cutaway", label: "Cutaway", Icon: Box },
+    { id: "garage", label: "Laid out", Icon: LayoutGrid },
+    { id: "build", label: "Build", Icon: Wrench },
+    { id: "tunnel", label: "Wind tunnel", Icon: Wind },
+    ...(ref ? [{ id: "hosted" as const, label: "Reference", Icon: Eye }] : []),
+  ];
+  const mode = exterior ? "hosted" : studio;
+  const step = (by: number) => {
+    const at = available.findIndex((s) => s.id === selected);
+    select(available[(at + by + available.length) % available.length].id);
+  };
+  const reset = () => {
+    setExterior(false);
+    setSpin(false);
+    setNight(false);
+    setPaint("livery");
+    setHovered(null);
+    setExploded(0);
+    setXray(false);
+    setBodyRemoved(false);
+    setWheelsRemoved(false);
+    setSectioned(false);
+    setRules(false);
+    setFocus(false);
+    setDims(false);
+    setSelected(null);
+    setPreset("three");
+    setNonce((n) => n + 1);
+  };
+
   return (
     <main
       className={`explorer ${exterior ? "exterior-mode" : "study-mode"}`}
-      style={{ "--cls": cls.color } as React.CSSProperties}
+      style={
+        {
+          "--cls": cls.color,
+          "--panel-cls": classPanel[car.category],
+          "--livery": entry.livery.base,
+          "--livery-2": entry.livery.accent,
+        } as React.CSSProperties
+      }
     >
-      <aside className="ex-left" aria-label="Choose a car and a system">
-        <div className="seg full" role="group" aria-label="Class">
+      <aside className="ex-garage" aria-label="Choose a car">
+        <div className="tabs full" role="group" aria-label="Class">
           {classOrder.map((c: ClassName) => (
             <button
               key={c}
               aria-pressed={car.category === c}
-              className={car.category === c ? "on" : ""}
               style={{ "--cls": classInfo[c].color } as React.CSSProperties}
               onClick={() => go(cars.find((x) => x.category === c)!)}
             >
-              <i className="dot" />
               {c}
+              <small>{cars.filter((x) => x.category === c).length}</small>
             </button>
           ))}
         </div>
-        <div className="ex-section-heading">
-          <span className="kicker">The garage</span>
-          <span>
-            {cars.filter((c) => c.category === car.category).length} cars
-          </span>
-        </div>
-        <label className="garage-search">
-          <Search size={15} aria-hidden="true" />
-          <input
-            type="search"
-            placeholder="Find a car"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label="Search cars in this class"
-          />
-        </label>
-        <div className="car-list">
-          {visibleCars.map((c) => {
-            const e = entriesFor(c.id)[0];
-            return (
-              <button
-                key={c.id}
-                className={c.id === car.id ? "on" : ""}
-                onClick={() => go(c)}
-                aria-current={c.id === car.id}
-              >
-                <span
-                  className="chip"
-                  style={{
-                    background: `linear-gradient(135deg, ${e.livery.base} 55%, ${e.livery.accent} 55%)`,
-                  }}
-                />
-                <span>
-                  <small>{c.make}</small>
-                  {c.name}
-                </span>
-              </button>
-            );
-          })}
-          {!visibleCars.length && (
-            <p className="garage-empty">No cars match “{query}”.</p>
-          )}
-        </div>
-        <div className="parts-head">
-          <span>Systems</span>
-          <span>{available.length}</span>
-        </div>
-        <div className="parts">
-          {groups.map((g) => {
-            const items = available.filter((s) => s.group === g);
-            if (!items.length) return null;
-            return (
-              <div key={g} className="part-group">
-                <span className="group-label">{g}</span>
-                {items.map((s) => {
-                  const r = ruleFor(car, s.id);
-                  return (
-                    <button
-                      key={s.id}
-                      className={`part-btn ${selected === s.id ? "on" : ""} ${hovered === s.id ? "hover" : ""}`}
-                      onClick={() => select(s.id)}
-                      onMouseEnter={() => setHovered(s.id)}
-                      onMouseLeave={() => setHovered(null)}
-                      aria-pressed={selected === s.id}
-                    >
-                      <i
-                        className="rule-dot"
-                        style={{
-                          background: rules ? ruleInfo[r].color : undefined,
-                        }}
-                      />
-                      {s.name}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </div>
+        <ul className="garage">
+          {cars
+            .filter((c) => c.category === car.category)
+            .map((c) => {
+              const open = c.id === car.id;
+              return (
+                <li key={c.id} className={open ? "on" : ""} ref={open ? openCar : undefined}>
+                  <button className="garage-car" onClick={() => go(c)} aria-current={open}>
+                    <StudyImage
+                      car={open ? undefined : c.id}
+                      entry={open ? entry.number : undefined}
+                      alt=""
+                    />
+                    <span>
+                      <small>{c.make}</small>
+                      {c.name}
+                    </span>
+                  </button>
+                  {open && list.length > 1 && (
+                    <div className="garage-numbers" role="group" aria-label="Race entry">
+                      {list.map((e) => (
+                        <button
+                          key={e.number}
+                          className="plate small"
+                          aria-pressed={e.number === entry.number}
+                          aria-label={`Number ${e.number}, ${e.team}`}
+                          title={e.team}
+                          onClick={() => go(car, e)}
+                        >
+                          {e.number}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+        </ul>
       </aside>
 
       <section
@@ -456,118 +433,59 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
         className={`ex-stage ${fullscreen ? "is-fullscreen" : ""}`}
         aria-label={`3D model of the ${car.make} ${car.name}`}
       >
-        <div className="stage-top">
-          <div className="stage-title">
-            <span
-              className="plate"
-              style={{ background: classPanel[car.category] }}
-            >
-              {exterior
-                ? car.category === "LMGT3"
-                  ? "GT"
-                  : car.category === "LMP2"
-                    ? "P2"
-                    : "H"
-                : entry.number}
-            </span>
-            <div>
-              <span className="viewer-eyebrow">
-                {exterior
-                  ? showingFilm
-                    ? "Artist studio film of the 2026 race car"
-                    : "Hosted reference in the model's own livery"
-                  : "Sarthe Atlas model"}
-              </span>
-              <h1>
-                {car.make} <strong>{car.name}</strong>
-              </h1>
-              <span>
-                {exterior && ref
-                  ? showingFilm
-                    ? "Original render by OpticalDreamSoft"
-                    : ref.assetLabel
-                  : `${entry.team}, ${platformLabel(car)}`}
-              </span>
-            </div>
-          </div>
-          <div className="viewer-navigation">
-            {ref && (
-              <div
-                className="model-mode-switch"
-                role="group"
-                aria-label="Model presentation"
-              >
-                <button
-                  className={!exterior ? "on" : ""}
-                  aria-pressed={!exterior}
-                  onClick={() => switchViewer(false)}
-                >
-                  <Box size={14} /> Sarthe Atlas model
-                </button>
-                <button
-                  className={exterior ? "on" : ""}
-                  aria-pressed={exterior}
-                  onClick={() => switchViewer(true)}
-                >
-                  <Eye size={14} /> Sketchfab reference
-                </button>
-              </div>
-            )}
-            {exterior && ref.film && (
+        <div className="stage-bar">
+          <div className="tabs" role="group" aria-label="How to show the car">
+            {modes.map(({ id, label, Icon }) => (
               <button
-                className="btn secondary small geometry-choice"
-                aria-pressed={showArtistFilm}
-                onClick={() => setShowArtistFilm(!showArtistFilm)}
+                key={id}
+                aria-pressed={mode === id}
+                onClick={() => {
+                  if (id === mode) return;
+                  if (id === "hosted") switchViewer(true);
+                  else enterStudio(id);
+                }}
               >
-                {showArtistFilm ? "Back to the 3D exterior" : "Watch the artist's film"}
+                <Icon size={16} aria-hidden="true" />
+                {label}
               </button>
-            )}
-            {!exterior && (
-              <div
-                className="studio-modes"
-                role="group"
-                aria-label="Teardown studio"
-              >
-                {(
-                  [
-                    ["cutaway", "Cutaway"],
-                    ["garage", "Garage"],
-                    ["build", "Build"],
-                    ["tunnel", "Wind tunnel"],
-                  ] as [StudioMode, string][]
-                ).map(([mode, label]) => (
-                  <button
-                    key={mode}
-                    className={studio === mode ? "on" : ""}
-                    aria-pressed={studio === mode}
-                    onClick={() => enterStudio(mode)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-            {!exterior && studio === "cutaway" && (
-              <div className="views" role="toolbar" aria-label="Camera views">
-                {[
-                  presets[0],
-                  ...presets.filter((p) => isInspectionPreset(p.id)),
-                  ...presets.slice(1, 6),
-                ].map((p) => (
-                  <button
-                    key={p.id}
-                    className={preset === p.id ? "on" : ""}
-                    onClick={() => chooseView(p.id)}
-                    title={`${p.label} view (${p.id === "running" ? 0 : presets.findIndex((view) => view.id === p.id) + 1})`}
-                    aria-label={`${p.label} camera view`}
-                    aria-pressed={preset === p.id}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            )}
+            ))}
           </div>
+          {document.fullscreenEnabled && (
+            <button
+              className="btn ghost icon small"
+              onClick={() => {
+                void toggleFullscreen().catch(() => {});
+              }}
+              aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
+            >
+              {fullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
+            </button>
+          )}
+        </div>
+        <div className="stage-title">
+          <h1>
+            {!exterior && <span className="plate">{entry.number}</span>}
+            <span>
+              {car.make} {car.name}
+            </span>
+          </h1>
+          <p>
+            {exterior && ref
+              ? showingFilm
+                ? "Artist's studio film of the 2026 race car, by OpticalDreamSoft"
+                : `Hosted model in its own livery. ${ref.assetLabel}`
+              : `${entry.team}, ${platformLabel(car)}`}
+          </p>
+          {exterior && ref?.film && (
+            <button
+              className="btn small"
+              aria-pressed={showArtistFilm}
+              onClick={() => setShowArtistFilm(!showArtistFilm)}
+            >
+              {showArtistFilm ? "Back to the 3D exterior" : "Watch the artist's film"}
+            </button>
+          )}
         </div>
         <div className="stage-canvas">
           {exterior && ref ? (
@@ -598,25 +516,15 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 >
                   {showingFilm ? ref.film?.author : ref.author}
                 </a>
-                . {showingFilm ? ref.film?.note : ref.note}
+                . {hostedNote}
               </div>
             </div>
           ) : (
-            <Suspense
-              fallback={
-                <div className="study-loading">
-                  Preparing the 3D view…
-                </div>
-              }
-            >
+            <Suspense fallback={<div className="study-loading">Preparing the 3D view…</div>}>
               <CarScene
                 car={car}
                 entry={entry}
-                paint={
-                  studio === "garage" || (studio === "build" && !livery)
-                    ? "clay"
-                    : paint
-                }
+                paint={studio === "garage" || (studio === "build" && !livery) ? "clay" : paint}
                 studio={studio}
                 clock={clock}
                 selected={selected}
@@ -640,9 +548,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
               />
             </Suspense>
           )}
-          {hoverName && !exterior && (
-            <div className="hover-chip">{hoverName}</div>
-          )}
+          {hoverName && !exterior && <div className="hover-chip">{hoverName}</div>}
           {rules && !exterior && (
             <div className="legend" aria-label="Rule colour legend">
               {rulesUsed.map((r) => (
@@ -653,209 +559,142 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
               ))}
             </div>
           )}
-          {!exterior && (
-            <div className="viewer-hint">
-              <MousePointer2 size={13} />
-              <span>
-                {touch
-                  ? "Drag to orbit, pinch to zoom, tap a part to inspect it"
-                  : "Drag to orbit, scroll to zoom, click a part to inspect it"}
-              </span>
-            </div>
-          )}
           {!exterior && studio === "cutaway" && (
-            <div className="tools" role="toolbar" aria-label="View options">
-              <Toggle
-                on={rules}
-                onClick={() => setRules(!rules)}
-                label="Rule colours"
-                icon={<Palette size={16} />}
-                kbd="R"
-              />
-              <Toggle
-                on={bodyRemoved}
-                onClick={() => setBodyRemoved(!bodyRemoved)}
-                label="Remove bodywork"
-                icon={<Layers size={16} />}
-              />
-              <Toggle
-                on={wheelsRemoved}
-                onClick={() => setWheelsRemoved(!wheelsRemoved)}
-                label="Remove wheels"
-                icon={<Disc3 size={16} />}
-              />
-              <Toggle
-                on={sectioned}
-                onClick={() => setSectioned(!sectioned)}
-                label="Open housings"
-                icon={<PackageOpen size={16} />}
-              />
-              <Toggle
-                on={xray}
-                onClick={() => setXray(!xray)}
-                label="X-ray"
-                icon={<ScanEye size={16} />}
-                kbd="X"
-              />
-              <Toggle
+            <div className="stage-rail" role="toolbar" aria-label="View options">
+              <RailButton label="Remove bodywork" on={bodyRemoved} onClick={() => setBodyRemoved(!bodyRemoved)}>
+                <Layers size={17} />
+              </RailButton>
+              <RailButton label="Remove wheels" on={wheelsRemoved} onClick={() => setWheelsRemoved(!wheelsRemoved)}>
+                <Disc3 size={17} />
+              </RailButton>
+              <RailButton label="Open housings" on={sectioned} onClick={() => setSectioned(!sectioned)}>
+                <PackageOpen size={17} />
+              </RailButton>
+              <RailButton label="X-ray" kbd="X" on={xray} onClick={() => setXray(!xray)}>
+                <ScanEye size={17} />
+              </RailButton>
+              <RailButton
+                label={selected ? "Isolate the part" : "Isolate a part: pick one first"}
                 on={focus}
-                onClick={() => setFocus(!focus)}
-                label="Isolate part"
-                icon={<Crosshair size={16} />}
                 disabled={!selected}
-              />
-              <Toggle
-                on={dims}
-                onClick={() => setDims(!dims)}
-                label="Dimensions"
-                icon={<Ruler size={16} />}
-                kbd="D"
-              />
-              <Toggle
-                on={spin}
-                onClick={() => setSpin(!spin)}
-                label="Turntable"
-                icon={spin ? <Pause size={16} /> : <Play size={16} />}
-                kbd="T"
-              />
-              <Toggle
-                on={night}
-                onClick={() => setNight(!night)}
-                label={night ? "Night" : "Day"}
-                icon={night ? <Moon size={16} /> : <Sun size={16} />}
-              />
-              <button
-                className="tool"
-                onClick={() => {
-                  setExterior(false);
-                  setSpin(false);
-                  setNight(false);
-                  setPaint("livery");
-                  setHovered(null);
-                  setExploded(0);
-                  setXray(false);
-                  setBodyRemoved(false);
-                  setWheelsRemoved(false);
-                  setSectioned(false);
-                  setRules(false);
-                  setFocus(false);
-                  setDims(false);
-                  setSelected(null);
-                  setPreset("three");
-                  setNonce((n) => n + 1);
-                }}
-                title="Reset"
+                onClick={() => setFocus(!focus)}
               >
-                <RotateCcw size={16} />
-                <span>Reset</span>
-              </button>
+                <Crosshair size={17} />
+              </RailButton>
+              <RailButton label="Rule colours" kbd="R" on={rules} onClick={() => setRules(!rules)}>
+                <Palette size={17} />
+              </RailButton>
+              <RailButton label="Dimensions" kbd="D" on={dims} onClick={() => setDims(!dims)}>
+                <Ruler size={17} />
+              </RailButton>
+              <RailButton label="Turntable" kbd="T" on={spin} onClick={() => setSpin(!spin)}>
+                {spin ? <Pause size={17} /> : <Play size={17} />}
+              </RailButton>
+              <RailButton label="Night, lamps on" on={night} onClick={() => setNight(!night)}>
+                {night ? <Moon size={17} /> : <Sun size={17} />}
+              </RailButton>
+              <RailButton label="Reset the view" onClick={reset}>
+                <RotateCcw size={17} />
+              </RailButton>
             </div>
-          )}
-          {document.fullscreenEnabled && (
-            <button
-              className="viewer-fullscreen"
-              onClick={() => {
-                void toggleFullscreen().catch(() => {});
-              }}
-              aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-              title={fullscreen ? "Exit fullscreen" : "Fullscreen"}
-            >
-              {fullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
-            </button>
           )}
         </div>
-        {!exterior && studio !== "cutaway" && (
-          <div className="stage-bottom">
-            <TeardownBar
-              mode={studio}
-              car={car}
-              clock={clock}
-              onBuild={() => enterStudio("build")}
-            />
+        {!exterior && studio === "cutaway" && (
+          <div className="views" role="toolbar" aria-label="Camera views">
+            {[presets.filter((p) => !isInspectionPreset(p.id)), presets.filter((p) => isInspectionPreset(p.id))].map(
+              (group, i) => (
+                <div key={i} role="group" aria-label={i ? "Inside the car" : "Around the car"}>
+                  {group.map((p) => (
+                    <button
+                      key={p.id}
+                      onClick={() => chooseView(p.id)}
+                      title={`${p.label} view (${p.id === "running" ? 0 : presets.findIndex((view) => view.id === p.id) + 1})`}
+                      aria-label={`${p.label} camera view`}
+                      aria-pressed={preset === p.id}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              ),
+            )}
           </div>
         )}
-        {!exterior && studio === "cutaway" && (
+        {!exterior && (
           <div className="stage-bottom">
-            <div className="layer-control">
-              <label className="explode">
-                <Layers size={16} />
-                <span>Lift layers</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.01}
-                  value={exploded}
-                  onChange={(e) => {
-                    setExploded(Number(e.target.value));
-                    setExterior(false);
-                  }}
-                  aria-label="Lift layers"
-                  aria-valuetext={`Stage ${stage.stage} of ${LAYER_STAGES.length - 1}: ${stage.label}. ${stage.detail}`}
-                />
-                <output>{stage.short}</output>
-              </label>
-              <div
-                className="layer-steps"
-                role="group"
-                aria-label="Lift stages"
-              >
-                {LAYER_STAGES.map((s) => (
-                  <button
-                    key={s.stage}
-                    className={Math.abs(exploded - s.at) < 0.005 ? "on" : ""}
-                    aria-pressed={Math.abs(exploded - s.at) < 0.005}
-                    title={s.detail}
-                    onClick={() => {
-                      setExploded(s.at);
+            {studio !== "cutaway" ? (
+              <TeardownBar mode={studio} car={car} clock={clock} onBuild={() => enterStudio("build")} />
+            ) : (
+              <>
+                <div className="lift" style={{ "--f": exploded } as React.CSSProperties}>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={exploded}
+                    onChange={(e) => {
+                      setExploded(Number(e.target.value));
                       setExterior(false);
                     }}
-                  >
-                    {s.short}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="seg small" role="group" aria-label="Finish">
-              {(
-                [
-                  ["livery", "Livery"],
-                  ["carbon", "Carbon"],
-                  ["clay", "Clay"],
-                ] as [PaintMode, string][]
-              ).map(([m, l]) => (
-                <button
-                  key={m}
-                  aria-pressed={paint === m}
-                  className={paint === m ? "on" : ""}
-                  onClick={() => {
-                    setPaint(m);
-                    setExterior(false);
-                  }}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
+                    aria-label="Lift layers"
+                    aria-valuetext={`Stage ${stage.stage} of ${LAYER_STAGES.length - 1}: ${stage.label}. ${stage.detail}`}
+                  />
+                  <div className="lift-stops" role="group" aria-label="Lift stages">
+                    {LAYER_STAGES.map((s) => (
+                      <button
+                        key={s.stage}
+                        style={{ "--at": s.at } as React.CSSProperties}
+                        className={exploded >= s.at - 0.005 ? "past" : ""}
+                        aria-pressed={Math.abs(exploded - s.at) < 0.005}
+                        title={s.detail}
+                        onClick={() => {
+                          setExploded(s.at);
+                          setExterior(false);
+                        }}
+                      >
+                        {s.short}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="finish" role="group" aria-label="Finish">
+                  {(
+                    [
+                      ["livery", "Livery"],
+                      ["carbon", "Carbon"],
+                      ["clay", "Clay"],
+                    ] as [PaintMode, string][]
+                  ).map(([m, l]) => (
+                    <button
+                      key={m}
+                      aria-pressed={paint === m}
+                      onClick={() => {
+                        setPaint(m);
+                        setExterior(false);
+                      }}
+                    >
+                      <i className={m} />
+                      {l}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
       </section>
 
       <aside className="ex-right" aria-label="Details">
-        <div className="seg full" role="group" aria-label="Information panel">
+        <div className="tabs full" role="group" aria-label="Information panel">
           {(
             [
-              ["part", "System"],
-              ["car", "Car"],
-              ["entry", `#${entry.number}`],
+              ["part", "Systems"],
+              ["car", "The car"],
+              ["entry", `Crew #${entry.number}`],
             ] as [Tab, string][]
           ).map(([t, l]) => (
-            <button
-              key={t}
-              aria-pressed={tab === t}
-              className={tab === t ? "on" : ""}
-              onClick={() => setTab(t)}
-            >
+            <button key={t} aria-pressed={tab === t} onClick={() => setTab(t)}>
               {l}
             </button>
           ))}
@@ -863,28 +702,27 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
         {tab === "part" &&
           (sys ? (
             <div className="detail">
-              <span className="kicker">{sys.group}</span>
-              <div className="selected-system-heading">
-                <h2>{sys.name}</h2>
+              <div className="detail-nav">
                 <button
-                  className="btn ghost icon small"
+                  className="btn ghost small"
                   onClick={() => {
                     setSelected(null);
                     setFocus(false);
                   }}
-                  aria-label="Deselect system"
-                  title="Deselect system"
                 >
-                  <X size={17} />
+                  <ArrowLeft size={16} /> All systems
+                </button>
+                <button className="btn ghost icon small" aria-label="Previous system" onClick={() => step(-1)}>
+                  <ChevronLeft size={18} />
+                </button>
+                <button className="btn ghost icon small" aria-label="Next system" onClick={() => step(1)}>
+                  <ChevronRight size={18} />
                 </button>
               </div>
+              <h2>{sys.name}</h2>
               <span
                 className="rule-badge"
-                style={
-                  {
-                    "--rule": ruleInfo[ruleFor(car, sys.id)].color,
-                  } as React.CSSProperties
-                }
+                style={{ "--rule": ruleInfo[ruleFor(car, sys.id)].color } as React.CSSProperties}
               >
                 <i />
                 {ruleInfo[ruleFor(car, sys.id)].label}
@@ -909,30 +747,35 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
               <p className="rule-text">{ruleInfo[ruleFor(car, sys.id)].text}</p>
             </div>
           ) : (
-            <div className="detail intro">
-              <span className="kicker">{car.category}</span>
-              <h2>Pick a part to inspect</h2>
+            <div className="detail">
               <p>
-                Click any part of the car, or choose a system from the list on
-                the left, to read what it does. The layer slider under the car
-                lifts the assemblies apart.
+                {touch
+                  ? "Tap any part of the car, or pick a system, to see how it works. Drag to turn the car and pinch to zoom."
+                  : "Click any part of the car, or pick a system, to see how it works. Drag to turn the car and scroll to zoom."}
               </p>
-              <button
-                className="btn secondary small inspection-start"
-                onClick={() => select("body")}
-              >
-                <MousePointer2 size={16} /> Inspect the bodywork
-              </button>
-              <div className="engineering-starts">
-                <button onClick={() => chooseView("cockpit")}>
-                  Cockpit and controls
-                </button>
-                <button onClick={() => chooseView("powertrain")}>
-                  Powertrain assemblies
-                </button>
-                <button onClick={() => chooseView("running")}>
-                  Wheel-end assembly
-                </button>
+              <div className="parts">
+                {groups.map((g) => {
+                  const items = available.filter((s) => s.group === g);
+                  if (!items.length) return null;
+                  return (
+                    <section key={g}>
+                      <h3>{g}</h3>
+                      {items.map((s) => (
+                        <button
+                          key={s.id}
+                          className={hovered === s.id ? "hover" : ""}
+                          onClick={() => select(s.id)}
+                          onMouseEnter={() => setHovered(s.id)}
+                          onMouseLeave={() => setHovered(null)}
+                        >
+                          {rules && <i style={{ background: ruleInfo[ruleFor(car, s.id)].color }} />}
+                          {s.name}
+                          <ChevronRight size={16} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </section>
+                  );
+                })}
               </div>
               <p className="viewer-provenance">
                 Modelled by hand to published dimensions, by eye from the
@@ -941,34 +784,42 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 the published layout, with parts that teams keep private filled
                 in from common practice.
               </p>
-              <ul className="shortcuts">
-                <li>
-                  <kbd>1</kbd>–<kbd>9</kbd> / <kbd>0</kbd> camera views
-                </li>
-                <li>
-                  <kbd>E</kbd> lift layers, <kbd>X</kbd> X-ray
-                </li>
-                <li>
-                  <kbd>R</kbd> rule colours, <kbd>D</kbd> dimensions
-                </li>
-                <li>
-                  <kbd>T</kbd> turntable, <kbd>Esc</kbd> deselect
-                </li>
-              </ul>
+              {!touch && (
+                <dl className="shortcuts" aria-label="Keyboard shortcuts">
+                  {(
+                    [
+                      ["1 to 0", "Camera views"],
+                      ["E", "Lift a layer"],
+                      ["X", "X-ray"],
+                      ["R", "Rule colours"],
+                      ["D", "Dimensions"],
+                      ["T", "Turntable"],
+                      ["Esc", "Deselect"],
+                    ] as [string, string][]
+                  ).map(([key, what]) => (
+                    <div key={key}>
+                      <dt>
+                        <kbd>{key}</kbd>
+                      </dt>
+                      <dd>{what}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
             </div>
           ))}
         {tab === "car" && (
           <div className="detail">
-            <span className="kicker">
-              {car.category}, racing since {car.debut}
-            </span>
             <h2>
               {car.make} {car.name}
             </h2>
+            <span className="kicker">
+              {car.category}, racing since {car.debut}
+            </span>
             {exterior && ref && (
-              <div className="exterior-specimen-note">
+              <div className="note">
                 <span>About the visible model</span>
-                <p>{showingFilm ? ref.film?.note : ref.note}</p>
+                <p>{hostedNote}</p>
                 <small>
                   The technical specifications below describe the selected car
                   family. The exterior keeps its own finish and livery.
@@ -976,14 +827,6 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
               </div>
             )}
             <p>{car.summary}</p>
-            {!exterior && (
-              <div className="engineering-car-summary">
-                <h3>Engineering architecture</h3>
-                <p>{carEngineeringSummary(car).architecture}</p>
-                <p>{carEngineeringSummary(car).suspension}</p>
-                <small>{carEngineeringSummary(car).caveat}</small>
-              </div>
-            )}
             <dl className="specs">
               {(
                 [
@@ -1010,44 +853,40 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 ))}
               </ul>
             </div>
-            <a
-              className="text-link"
-              href={car.source}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Source
+            {!exterior && (
+              <div className="engineering-car-summary">
+                <h3>Engineering architecture</h3>
+                <p>{carEngineeringSummary(car).architecture}</p>
+                <p>{carEngineeringSummary(car).suspension}</p>
+                <small>{carEngineeringSummary(car).caveat}</small>
+              </div>
+            )}
+            <a className="text-link" href={car.source} target="_blank" rel="noreferrer">
+              Source for this car
             </a>
           </div>
         )}
         {tab === "entry" && (
           <div className="detail">
+            <h2>{entry.team}</h2>
             <span className="kicker">
               {entry.nation}, {car.category}
               {entry.proAm ? " Pro-Am" : ""}
             </span>
-            <h2>{entry.team}</h2>
-            <div className="crew">
-              {entry.drivers.map((d, i) => (
-                <div key={d}>
-                  <span>{i + 1}</span>
-                  {d}
-                </div>
+            <ol className="crew">
+              {entry.drivers.map((d) => (
+                <li key={d}>{d}</li>
               ))}
-            </div>
-            <div className="palette">
-              {[
-                entry.livery.base,
-                entry.livery.second,
-                entry.livery.accent,
-              ].map((c, i) => (
+            </ol>
+            <div className="palette" aria-label="Colours of this study">
+              {[entry.livery.base, entry.livery.second, entry.livery.accent].map((c, i) => (
                 <div key={i}>
                   <i style={{ background: c }} />
                   <code>{c}</code>
                 </div>
               ))}
             </div>
-            <p className="muted">
+            <p className="viewer-provenance">
               Crew from the provisional entry list V2 (5 May 2026). The colour
               scheme is a study based on this entry, not official artwork.
             </p>
@@ -1055,20 +894,12 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
         )}
       </aside>
 
-      <section
-        className="entries-strip"
-        aria-label={`${car.make} ${car.name} entries`}
-      >
+      <section className="entries-strip" aria-label={`${car.make} ${car.name} entries`}>
         <div className="strip-head">
-          <span className="kicker">Race entries</span>
-          <strong>
-            {list.length} {list.length === 1 ? "entry" : "entries"} for the{" "}
-            {car.make} {car.name}
-          </strong>
-          <a
-            className="text-link"
-            {...linkProps("field", { class: car.category })}
-          >
+          <h2>
+            {list.length} {list.length === 1 ? "entry" : "entries"} for the {car.make} {car.name}
+          </h2>
+          <a className="text-link" {...linkProps("field", { class: car.category })}>
             See the whole {car.category} field
           </a>
         </div>
@@ -1076,21 +907,17 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
           {list.map((e) => (
             <button
               key={e.number}
-              className={`strip-card ${e.number === entry.number ? "on" : ""}`}
-              onClick={() => go(car, e)}
+              className="strip-card"
+              onClick={() => {
+                go(car, e);
+                stageRef.current?.scrollIntoView({ block: "center" });
+              }}
               aria-pressed={e.number === entry.number}
             >
-              <Silhouette car={car} entry={e} />
-              <span
-                className="plate small"
-                style={{ background: classPanel[car.category] }}
-              >
-                {e.number}
-              </span>
-              <span className="strip-team">{e.team}</span>
-              <span className="strip-crew">
-                {e.drivers.map(surname).join(", ")}
-              </span>
+              <StudyImage entry={e.number} alt="" />
+              <span className="plate small">{e.number}</span>
+              <strong>{e.team}</strong>
+              <span className="strip-crew">{e.drivers.map(surname).join(", ")}</span>
             </button>
           ))}
         </div>

@@ -6,7 +6,7 @@ Verified locally on 1 October 2026. These measurements use the production build 
 
 The homepage displays the creator's poster first. **Start 3D viewer** loads only the selected exterior. Changing the featured car unloads the previous iframe and returns to a poster. The full car explorer still opens its selected detailed exterior automatically when visible.
 
-Three.js, MapLibre, exterior tuning, the engineering scene, catalog and sources routes are outside the initial JavaScript graph. SVG silhouettes use a renderer-independent body profile. Fonts load without blocking first paint. The homepage circuit guide loads its outline and pit route only as it approaches the viewport; it does not request elevation or building context.
+Three.js, MapLibre, exterior tuning, the engineering scene, catalog and sources routes are outside the initial JavaScript graph. Fonts load without blocking first paint. The homepage circuit guide loads its outline and pit route only as it approaches the viewport; it does not request elevation or building context.
 
 | Measurement | Before | After |
 | --- | ---: | ---: |

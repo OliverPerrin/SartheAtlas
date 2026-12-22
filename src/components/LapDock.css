@@ -1,0 +1,196 @@
+/* The bar along the bottom of the circuit: play, the lap as a speed trace,
+   and how to look at it. */
+.dock {
+  position: absolute;
+  z-index: 5;
+  left: var(--edge);
+  right: var(--edge);
+  bottom: calc(var(--edge) + 14px);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(12, 13, 18, 0.86);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+.dock-play {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #0a0a0c;
+  transition: background-color 0.15s;
+}
+.dock-play:hover {
+  background: #d9d9d5;
+}
+.dock-trace {
+  --f: 0;
+  position: relative;
+  height: 58px;
+}
+.dock-rest,
+.dock-done {
+  position: absolute;
+  inset: 16px 0 0;
+}
+.dock-trace svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.dock-trace > svg {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.dock-area {
+  fill: var(--c);
+  opacity: 0.16;
+}
+.dock-line {
+  fill: none;
+  stroke: var(--c);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.75;
+}
+.dock-done {
+  clip-path: inset(-8px calc(100% - var(--f) * 100%) 0 0);
+}
+.dock-done .dock-area {
+  opacity: 0.6;
+}
+.dock-done .dock-line {
+  opacity: 1;
+}
+.dock-corners span {
+  position: absolute;
+  top: 0;
+  translate: -50% 0;
+  font: 600 12.5px/1 var(--display);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.72);
+}
+.dock-corners span.on {
+  color: #fff;
+  font-weight: 700;
+}
+.dock-corners span.close {
+  display: none;
+}
+.dock-head {
+  position: absolute;
+  left: calc(var(--f) * 100%);
+  top: 12px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  pointer-events: none;
+}
+.dock-head::before {
+  content: "";
+  position: absolute;
+  left: -5px;
+  top: -4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--cls);
+  box-shadow: 0 0 0 2px #fff;
+}
+.dock-trace input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.dock-trace:has(input:focus-visible) .dock-head::before {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+.dock-tip {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  translate: -50% 0;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(12, 13, 18, 0.94);
+  font: 500 13px/1 var(--wide);
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.dock-tip b {
+  margin-right: 5px;
+  font-weight: 700;
+  color: #fff;
+}
+.dock-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+@media (max-width: 1180px) {
+  .dock-tools .btn {
+    width: 40px;
+    padding: 0;
+  }
+  .dock-tools .btn span {
+    display: none;
+  }
+}
+@media (max-width: 820px) {
+  .dock {
+    bottom: 38px;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 10px;
+  }
+  .dock-trace {
+    height: 50px;
+  }
+  .dock-play {
+    width: 42px;
+    height: 42px;
+  }
+  .dock-tools {
+    grid-column: 1 / -1;
+  }
+  .dock-tools .seg {
+    flex: 1;
+  }
+  .dock-tools .seg button {
+    flex: 1;
+  }
+  .dock-tools .btn {
+    flex: 1.4;
+    width: auto;
+    padding: 0 8px;
+  }
+  .dock-tools .btn span {
+    display: inline;
+  }
+  .dock-corners span:nth-child(3n) {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .dock-tools .btn svg {
+    display: none;
+  }
+}

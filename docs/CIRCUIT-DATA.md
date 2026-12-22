@@ -66,6 +66,18 @@ For an OSM fallback, [`height`](https://wiki.openstreetmap.org/wiki/Key:height) 
 
 Trees and decorative buildings from the earlier animation are not geographic evidence. Sourced map volumes replace invented placements; any remaining decorative scene element must be labelled as such.
 
+## The scale model
+
+The scale model (`src/three/diorama.ts`) stands on the 112 × 165 ground grid described above and is cut to the area around the lap. What it shows and how far to trust it:
+
+- **Ground:** RGE ALTI heights, shown three times too tall unless the visitor switches that off. The caption under the model always says which.
+- **Woods, hedges and roads:** BD TOPO areas and lines, simplified to whole metres in `public/data/circuit-ground.json` by `node scripts/circuit-ground.mjs`. Run it again after refreshing the circuit context.
+- **Trees:** decoration. They fill the mapped woods and hedges at an even spacing; no tree stands for a real one.
+- **Buildings:** the same sourced footprints and heights as the map, from the prepared mesh. The lit windows after dark are decoration.
+- **Track:** drawn far wider than life from a distance so that it can be seen, and at a nominal 14 m when riding along. Its colours mark parts of the lap or the modelled speed.
+
+`src/data/circuitOutline.ts`, the small drawing in the menus, comes from `node scripts/circuit-outline.mjs`.
+
 ## Verification
 
 Geography checks cover reversible coordinate projection, geographic lap closure, finite and variable sourced elevation, absolute-versus-relative datum handling, explicit missing samples, bounded grid interpolation and sourced building polygons. Dataset count or snapshot timestamps alone do not establish visual map correctness; desktop/mobile rendering, terrain alignment and interactive profile selection require browser verification as well.

@@ -24,13 +24,17 @@
   outline: none;
 }
 /* Colour grade over the map: each hour has its own light. */
+.drone-grade,
+.drone-hud {
+  z-index: 2;
+}
 .drone-grade {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
     radial-gradient(120% 80% at 50% 110%, transparent 40%, rgba(0, 0, 0, 0.5)),
-    linear-gradient(180deg, rgba(6, 6, 7, 0.38), transparent 24%, transparent 72%, rgba(6, 6, 7, 0.85));
+    linear-gradient(180deg, rgba(6, 6, 7, 0.2), transparent 30%, transparent 72%, rgba(6, 6, 7, 0.85));
 }
 .drone-grade::before,
 .drone-grade::after {
@@ -56,7 +60,7 @@
 .drone-grade::after {
   background:
     radial-gradient(60% 50% at 50% 62%, rgba(255, 150, 60, 0.12), transparent 70%),
-    linear-gradient(180deg, rgba(40, 60, 140, 0.5), rgba(30, 45, 110, 0.25));
+    linear-gradient(180deg, transparent 8%, rgba(70, 100, 215, 0.42) 30%, rgba(38, 62, 160, 0.42));
   mix-blend-mode: multiply;
 }
 .drone.night .drone-grade::after {
@@ -66,14 +70,6 @@
   opacity: 0.8;
   background: linear-gradient(180deg, rgba(255, 170, 190, 0.45), rgba(110, 140, 220, 0.3) 55%, rgba(90, 120, 200, 0.15));
   mix-blend-mode: soft-light;
-}
-.drone-atmosphere {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  mix-blend-mode: screen;
 }
 
 /* HUD */
@@ -90,8 +86,7 @@
 .drone-hud > * {
   pointer-events: auto;
 }
-.drone-follow,
-.drone-toggle {
+.drone-follow {
   background: rgba(10, 10, 12, 0.72);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);

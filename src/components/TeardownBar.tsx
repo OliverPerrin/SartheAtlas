@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { CSSProperties } from "react";
 import { Pause, Play, RotateCcw, Wrench } from "lucide-react";
 import type { Car } from "../data/cars.ts";
 import { BUILD_STEPS, currentStep } from "../three/teardown.ts";
@@ -30,6 +31,7 @@ function BuildTimeline({ car, clock }: { car: Car; clock: BuildClock }) {
       <div className="teardown-track">
         <input
           type="range"
+          style={{ "--f": progress } as CSSProperties}
           min={0}
           max={1}
           step={0.001}
@@ -81,7 +83,7 @@ export function TeardownBar({
     return (
       <div className="teardown-bar">
         <p className="teardown-caption">
-          <strong>Garage layout</strong>
+          <strong>The whole car, laid out</strong>
           Every assembly off the car and laid out in primer, grouped the way a
           team strips a car between sessions. Select a part to name its
           components.

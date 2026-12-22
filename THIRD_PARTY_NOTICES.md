@@ -53,6 +53,18 @@ work under the project's terms, not images of the creator-hosted exterior
 models. Each entry's colours are a study based on its team, not official
 artwork.
 
+## Home page scene and moon
+
+The pictures in `public/hero/` are rendered from Sarthe Atlas's own car models and an
+original scene (`tools/hero`), under this repository's MIT license. The lettering on the
+bridge is set in Saira (SIL Open Font License).
+
+`public/hero/moon.webp` and `moon-small.webp` are rendered from the colour and height maps
+of the [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) by **NASA's Scientific Visualization
+Studio**, made from Lunar Reconnaissance Orbiter data. NASA material is generally not
+under copyright in the United States; NASA does not endorse this project.
+[NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/).
+
 ## Fonts and software dependencies
 
 Saira, Saira Condensed, Geist, Barlow Condensed and DM Sans are requested from Google Fonts. Their upstream
