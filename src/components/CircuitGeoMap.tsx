@@ -141,6 +141,7 @@ export default function CircuitGeoMap(props: Props) {
   const { pitLane, error: pitLaneFailed } = usePitLane();
   const pitFocused = props.pitFocused;
   const pitInspection = useRef(false);
+  const pitPart = useRef<"whole" | "entry" | "lane" | "exit">("whole");
   useLayoutEffect(() => {
     pitInspection.current = pitFocused;
   }, [pitFocused]);
@@ -231,48 +232,63 @@ export default function CircuitGeoMap(props: Props) {
     };
   }, [props.activeCorner, props.track, tilted]);
   const onMapFocus = props.onMapFocus;
+  /** Points the camera at the chosen part of the pit lane and changes nothing else. */
+  const framePit = useCallback(
+    (pitch: number) => {
+      const m = map.current;
+      if (!m || !pitLane) return;
+      const narrow = phoneLayout();
+      const center = {
+        whole: null,
+        entry: pitLane.coordinates[0],
+        lane: pitLane.serviceCentre,
+        exit: pitLane.coordinates.at(-1),
+      }[pitPart.current];
+      if (center)
+        m.flyTo({
+          center,
+          zoom: 17.5,
+          bearing: 0,
+          pitch,
+          offset: narrow ? [-18, -135] : [-90, -35],
+          duration: 700,
+        });
+      // Panels leave a phone a wide, low gap, so the lane lies on its side there.
+      else
+        m.fitBounds(pitLane.bounds, {
+          padding: narrow
+            ? { top: 165, bottom: 436, left: 44, right: 96 }
+            : { top: 120, bottom: 170, left: 420, right: 310 },
+          bearing: narrow ? 90 : 0,
+          pitch,
+          duration: 900,
+          maxZoom: 17,
+        });
+    },
+    [pitLane],
+  );
   const inspectPitLane = useCallback(() => {
     if (!pitLane || !map.current) return;
     onMapFocus();
     minimizeAttribution(map.current);
     pitInspection.current = true;
+    pitPart.current = "whole";
     setTilted(false);
     map.current.setPitch(0);
-    // Panels leave a phone a wide, low gap, so the lane lies on its side there.
-    const narrow = phoneLayout();
-    map.current.fitBounds(pitLane.bounds, {
-      padding: narrow
-        ? { top: 165, bottom: 436, left: 44, right: 96 }
-        : { top: 120, bottom: 170, left: 420, right: 310 },
-      bearing: narrow ? 90 : 0,
-      pitch: 0,
-      duration: 900,
-      maxZoom: 17,
-    });
-  }, [pitLane, onMapFocus]);
+    framePit(0);
+  }, [pitLane, onMapFocus, framePit]);
   const inspectPit = useRef(inspectPitLane);
+  const aimPit = useRef(framePit);
   useLayoutEffect(() => {
     inspectPit.current = inspectPitLane;
-  }, [inspectPitLane]);
+    aimPit.current = framePit;
+  }, [inspectPitLane, framePit]);
   const inspectPitDetail = (part: "entry" | "lane" | "exit") => {
     if (!pitLane || !map.current) return;
-    const center =
-      part === "entry"
-        ? pitLane.coordinates[0]
-        : part === "exit"
-          ? pitLane.coordinates.at(-1)
-          : pitLane.serviceCentre;
-    if (!center) return;
     onMapFocus();
     minimizeAttribution(map.current);
-    map.current.flyTo({
-      center,
-      zoom: 17.5,
-      bearing: 0,
-      pitch: tilted ? 48 : 0,
-      offset: phoneLayout() ? [-18, -135] : [-90, -35],
-      duration: 700,
-    });
+    pitPart.current = part;
+    framePit(tilted ? 48 : 0);
   };
 
   useEffect(() => {
@@ -665,10 +681,11 @@ export default function CircuitGeoMap(props: Props) {
       m.resize();
       window.clearTimeout(resizeFit);
       resizeFit = window.setTimeout(() => {
-        const p = latest.current;
-        if (!live || !started || p.cam !== "overview") return;
+        if (!live) return;
         const turned = m.getContainer().clientWidth !== width;
         width = m.getContainer().clientWidth;
+        const p = latest.current;
+        if (!started || p.cam !== "overview") return;
         if (!p.activeCorner && !pitInspection.current) {
           if (p.focusFraction == null) fit.current();
           return;
@@ -677,7 +694,7 @@ export default function CircuitGeoMap(props: Props) {
         // height alone is only the browser's own bars coming and going.
         if (!turned) return;
         if (p.activeCorner) showCorner.current();
-        else inspectPit.current();
+        else aimPit.current(m.getPitch());
       }, 250);
     });
     observer.observe(host.current);
