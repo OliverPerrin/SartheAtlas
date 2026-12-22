@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { buildTrack, pointAt } from "../src/data/trackGeo.ts";
-import { groundHeights, readColumns, roadHeight } from "../src/data/twin.ts";
+import { assemble, groundHeights, readColumns, roadHeight } from "../src/data/twin.ts";
 
 const data = (name) => readFileSync(new URL(`../public/data/${name}`, import.meta.url));
 const twin = JSON.parse(data("twin/twin.json"));
@@ -11,10 +11,9 @@ const unpack = (pack) => {
   const bytes = gunzipSync(data(`twin/${pack.file}`));
   return readColumns(pack, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 };
-const model = {
-  ...twin,
-  data: { ground: unpack(twin.ground), road: unpack(twin.road), trees: unpack(twin.trees), buildings: unpack(twin.buildings) },
-};
+const model = assemble(twin, {
+  ground: unpack(twin.ground), road: unpack(twin.road), trees: unpack(twin.trees), buildings: unpack(twin.buildings),
+});
 const track = buildTrack(JSON.parse(data("sarthe.geojson")).features, JSON.parse(data("circuit-context.json")));
 
 test("the packed circuit refuses a file of another length", () => {

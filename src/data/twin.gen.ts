@@ -1,6 +1,11 @@
 // Written by tools/circuit-twin. Do not edit by hand.
-export type Kind = "u8" | "i8" | "u16" | "i16" | "u32" | "f32";
-export type Column = { kind: Kind, offset: number, count: number, };
+export type Kind = "u8" | "i8" | "u16" | "i16" | "f32";
+export type Column = { kind: Kind, offset: number, count: number, 
+/**
+ * Above 0: differences from the number that many places before, folded so
+ * that small ones of either sign are small.
+ */
+steps: number, };
 export type Pack = { file: string, 
 /**
  * Bytes once unpacked.

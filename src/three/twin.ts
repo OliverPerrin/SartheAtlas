@@ -376,16 +376,17 @@ export function createTwin(twin: TwinData, { light, anisotropy = 8, onChange, fi
       tint = new Uint8Array(total * 4);
     for (let i = 0; i < total; i++) {
       const k = i * 4;
-      place[k] = x[i];
-      place[k + 1] = y[i];
-      place[k + 2] = z[i];
+      // Steps of 16 cm as centimetres; 128 is the average colour of the kind.
+      place[k] = x[i] * 16 + 8;
+      place[k + 1] = y[i] * 16 + 8;
+      place[k + 2] = z[i] * 16 + 8;
       place[k + 3] = (Math.imul(x[i] + 7, 40503) ^ Math.imul(z[i] + 13, 30011)) & 65535;
-      size[k] = high[i];
-      size[k + 1] = wide[i];
+      size[k] = high[i] * 2;
+      size[k + 1] = wide[i] * 2;
       size[k + 2] = kind[i];
-      tint[k] = red[i];
-      tint[k + 1] = green[i];
-      tint[k + 2] = blue[i];
+      tint[k] = (green[i] + red[i]) * 2;
+      tint[k + 1] = green[i] * 2;
+      tint[k + 2] = (green[i] + blue[i]) * 2;
     }
     const [places, sizes, tints] = [new THREE.InstancedBufferAttribute(place, 4), new THREE.InstancedBufferAttribute(size, 4), new THREE.InstancedBufferAttribute(tint, 4, true)];
     list.forEach((tile) => {

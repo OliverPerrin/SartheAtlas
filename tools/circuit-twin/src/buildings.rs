@@ -33,9 +33,9 @@ pub struct Footprint {
 #[derive(Default)]
 pub struct Mesh {
     place: Vec<[u16; 4]>,
-    normal: Vec<[i8; 4]>,
     uv: Vec<[u16; 2]>,
-    index: Vec<u32>,
+    /// How many corners each face has. All faces are flat and drawn as a fan.
+    sides: Vec<u8>,
 }
 type P3 = [f64; 3];
 /// Draws in the metres of one tile: x and z from its corner, y from the base.
@@ -60,7 +60,7 @@ impl Pen<'_> {
         if l < 1e-6 {
             return;
         }
-        let first = self.mesh.place.len() as u32;
+        self.mesh.sides.push(points.len() as u8);
         let code = self.style as u16 | (self.storeys.min(15) as u16) << 4 | (self.tint as u16) << 8;
         for (p, t) in points.iter().zip(uv) {
             self.mesh.place.push([
@@ -73,18 +73,9 @@ impl Pen<'_> {
                     .clamp(0.0, 65535.0) as u16,
                 code,
             ]);
-            self.mesh.normal.push([
-                (n[0] / l * 127.0).round() as i8,
-                (n[1] / l * 127.0).round() as i8,
-                (n[2] / l * 127.0).round() as i8,
-                0,
-            ]);
             self.mesh
                 .uv
                 .push(t.map(|v| ((v + 16.0) * 128.0).round().clamp(0.0, 65535.0) as u16));
-        }
-        for i in 1..points.len() as u32 - 1 {
-            self.mesh.index.extend([first, first + i, first + i + 1]);
         }
     }
     fn wall(&mut self, a: P2, b: P2, foot: f64, tops: [f64; 2], storey: f64, bay: f64) {
@@ -880,29 +871,52 @@ pub fn build(
     println!("roofs: {kinds:?}");
     let (mut faces, mut corners) = (vec![], vec![]);
     let mut all = Mesh::default();
+    let mut drawn = 0;
     for (mesh, _) in meshes {
+        let count = mesh.sides.iter().map(|&n| (n as usize - 2) * 3).sum();
         faces.push(Run {
-            start: all.index.len(),
-            count: mesh.index.len(),
+            start: drawn,
+            count,
         });
+        drawn += count;
         corners.push(Run {
             start: all.place.len(),
             count: mesh.place.len(),
         });
-        all.index.extend(mesh.index);
+        all.sides.extend(mesh.sides);
         all.place.extend(mesh.place);
-        all.normal.extend(mesh.normal);
         all.uv.extend(mesh.uv);
     }
-    println!(
-        "{} corners, {} triangles",
-        all.place.len(),
-        all.index.len() / 3
-    );
-    pack.u16("place", all.place.as_flattened())
-        .i8("normal", all.normal.as_flattened())
-        .u16("uv", all.uv.as_flattened())
-        .u32("index", &all.index);
+    println!("{} corners, {} triangles", all.place.len(), drawn / 3);
+    // Most corners repeat one just before them: say how far back that was. The
+    // rest are points, and most of those stand over or beside an earlier one.
+    let mut first = 0;
+    let code: Vec<u16> = all
+        .sides
+        .iter()
+        .map(|&n| {
+            first += n as usize;
+            all.place[first - 1][3]
+        })
+        .collect();
+    let (same, fresh) = repeats(all.place.iter().map(|p| [p[0], p[1], p[2]]));
+    let points: Vec<[u16; 4]> = fresh.iter().map(|&i| all.place[i]).collect();
+    let (under, spots) = repeats(points.iter().map(|p| [p[0], p[2]]));
+    let (level, levels) = repeats(points.iter().map(|p| p[1]));
+    let (storey, storeys) = repeats(all.uv.iter().map(|t| t[1]));
+    let pick = |from: &[usize], k: usize| from.iter().map(|&i| points[i][k]).collect::<Vec<_>>();
+    pack.put("sides", &all.sides).put("code", &code);
+    pack.put("same", &same)
+        .put("under", &under)
+        .put("level", &level);
+    pack.steps("x", &pick(&spots, 0), 1)
+        .steps("z", &pick(&spots, 2), 1)
+        .steps("y", &pick(&levels, 1), 1);
+    let bays: Vec<u16> = all.uv.iter().map(|t| t[0]).collect();
+    let tops: Vec<u16> = storeys.iter().map(|&i| all.uv[i][1]).collect();
+    pack.put("bay", &bays)
+        .put("storey", &storey)
+        .put("top", &tops);
     (faces, corners)
 }
 

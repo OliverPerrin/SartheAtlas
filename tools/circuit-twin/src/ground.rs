@@ -37,18 +37,18 @@ impl Grid {
     }
 }
 
-/// Heights in centimetres, each less the one to its west: small numbers pack well.
+/// Heights in steps of 4 cm. Each is what it differs from a guess made from its
+/// neighbours to the west, north and north-west; see `guess`.
 pub fn heights(
     grid: &Grid,
     frame: &Frame,
     terrain: &Raster<f32>,
     lap: &Lap,
     base: f64,
-) -> Vec<i16> {
+) -> Vec<u16> {
     let (across, down) = (COLUMNS * CELLS + 1, ROWS * CELLS + 1);
-    let mut out = vec![0i16; across * down];
-    out.par_chunks_mut(across).enumerate().for_each(|(r, row)| {
-        let mut before = 0i32;
+    let mut all = vec![0i32; across * down];
+    all.par_chunks_mut(across).enumerate().for_each(|(r, row)| {
         for (c, cell) in row.iter_mut().enumerate() {
             let p = [
                 grid.west + c as f64 * grid.width / CELLS as f64,
@@ -60,12 +60,28 @@ pub fn heights(
             }
             // The road strip lies here instead, so the coarse ground ducks under it.
             let duck = 1.4 * (1.0 - ((lap.distance(p) - 20.0) / 9.0).clamp(0.0, 1.0));
-            let height = ((sum / 5.0 - base - duck) * 100.0).round() as i32;
-            *cell = (height - before) as i16;
-            before = height;
+            *cell = ((sum / 5.0 - base - duck) * 25.0).round() as i32;
         }
     });
-    out
+    let at = |i: Option<usize>| i.map_or(0, |i| all[i]);
+    (0..all.len())
+        .map(|i| {
+            let (west, north) = (i % across > 0, i >= across);
+            folded(
+                all[i]
+                    - guess(
+                        at(west.then(|| i - 1)),
+                        at(north.then(|| i - across)),
+                        at((west && north).then(|| i - across - 1)),
+                    ),
+            ) as u16
+        })
+        .collect()
+}
+
+/// The plane through three neighbours, kept between the two nearest.
+fn guess(west: i32, north: i32, corner: i32) -> i32 {
+    (west + north - corner).clamp(west.min(north), west.max(north))
 }
 
 pub fn encode(pixels: &[[u8; 3]], width: usize, quality: f32, speed: u8) -> Vec<u8> {

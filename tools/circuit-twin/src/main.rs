@@ -68,9 +68,9 @@ fn polygons(path: &Path, frame: &Frame) -> Result<Vec<(Vec<Vec<P2>>, Value)>, Bo
 fn sheets(from: &Path, folder: &Path) -> Result<(), Box<dyn Error>> {
     for (name, quality, halve) in [
         ("trees-far-colour", 78.0, false),
-        ("trees-far-shape", 84.0, false),
+        ("trees-far-shape", 68.0, false),
         ("trees-side-colour", 74.0, true),
-        ("trees-side-shape", 80.0, true),
+        ("trees-side-shape", 66.0, true),
         ("facades-colour", 80.0, false),
         ("facades-glow", 70.0, false),
         ("grain", 60.0, false),
@@ -148,7 +148,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     step("buildings marked");
 
     let mut pack = pack::Builder::default();
-    pack.i16(
+    pack.put(
         "height",
         &ground::heights(&grid, &frame, &terrain, &lap, base),
     );

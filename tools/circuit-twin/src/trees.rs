@@ -337,34 +337,37 @@ pub fn pack(grid: &Grid, trees: &[Tree], pack: &mut Builder) -> Vec<Run> {
     let mut runs = vec![Run::default(); crate::ground::COLUMNS * crate::ground::ROWS];
     let (mut x, mut z, mut y) = (vec![], vec![], vec![]);
     let (mut high, mut wide, mut kind) = (vec![], vec![], vec![]);
-    let mut tint = [vec![], vec![], vec![]];
+    // Red and blue as what they differ from green.
+    let (mut red, mut green, mut blue) = (vec![], vec![], vec![]);
     for (i, (tile, _, t)) in order.iter().enumerate() {
         if runs[*tile].count == 0 {
             runs[*tile].start = i;
         }
         runs[*tile].count += 1;
         let corner = grid.corner(*tile);
-        x.push(((t.place[0] - corner[0]) * 100.0) as u16);
-        z.push(((t.place[1] - corner[1]) * 100.0) as u16);
-        y.push(((t.foot + 100.0) * 100.0) as u16);
-        high.push((t.high * 5.0).round().min(255.0) as u8);
-        wide.push((t.wide * 20.0).round().min(255.0) as u8);
+        // Steps of 16 cm: finer than the scan, and coarse enough to pack.
+        x.push(((t.place[0] - corner[0]) * 6.25) as u16);
+        z.push(((t.place[1] - corner[1]) * 6.25) as u16);
+        y.push(((t.foot + 100.0) * 6.25) as u16);
+        high.push((t.high * 2.5).round().min(127.0) as u8);
+        wide.push((t.wide * 10.0).round().min(127.0) as u8);
         kind.push(t.kind);
         let m = mean[t.kind as usize];
-        for k in 0..3 {
-            // 128 is the kind's own average.
+        let shade = [0, 1, 2].map(|k| {
+            // 64 is the kind's own average.
             let ratio = t.colour[k] / (m[k] / m[3]);
-            tint[k].push((128.0 * ratio.powf(0.8)).round().clamp(60.0, 230.0) as u8);
-        }
+            (64.0 * ratio.powf(0.8)).round().clamp(30.0, 115.0) as i8
+        });
+        green.push(shade[1] as u8);
+        red.push(shade[0] - shade[1]);
+        blue.push(shade[2] - shade[1]);
     }
-    pack.u16("x", &x)
-        .u16("z", &z)
-        .u16("y", &y)
-        .u8("high", &high)
-        .u8("wide", &wide)
-        .u8("kind", &kind);
-    pack.u8("red", &tint[0])
-        .u8("green", &tint[1])
-        .u8("blue", &tint[2]);
+    pack.put("x", &x).put("z", &z).put("y", &y);
+    pack.put("high", &high)
+        .put("wide", &wide)
+        .put("kind", &kind);
+    pack.put("red", &red)
+        .put("green", &green)
+        .put("blue", &blue);
     runs
 }

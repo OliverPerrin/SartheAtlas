@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { KeepPace } from "./KeepPace";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { OrbitControls as OrbitImpl } from "three-stdlib";
@@ -459,6 +460,8 @@ export function TrackScene(p: Props) {
   }, [p.track]);
 
   const riding = p.cam === "follow";
+  const full = Math.min(1.75, Math.max(1, window.devicePixelRatio || 1));
+  const [dpr, setDpr] = useState(full);
   return (
     <SceneBoundary note="This browser could not start WebGL, which the scale model needs. The lap and the elevation profile below still work.">
       <div
@@ -472,7 +475,7 @@ export function TrackScene(p: Props) {
         {diorama && (
           <Canvas
             aria-label="Scale model of the circuit: ground, woods, roads and buildings"
-            dpr={[1, 1.75]}
+            dpr={dpr}
             shadows
             frameloop={active && p.playing ? "always" : "demand"}
             camera={{ position: [-6000, 9000, 0], fov: LENS, near: 20, far: 32000 }}
@@ -486,6 +489,7 @@ export function TrackScene(p: Props) {
               redraw={redraw}
               hands={hands}
             />
+            <KeepPace moving={active && p.playing} dpr={dpr} full={full} onDpr={setDpr} />
           </Canvas>
         )}
         <div className="model-shade" aria-hidden="true" />

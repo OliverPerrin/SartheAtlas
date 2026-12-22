@@ -344,12 +344,12 @@ pub fn build(
         widths[n / 2],
         kerbs * 50 / n
     );
-    pack.u8("edge", &edge).u8("kerb", &kerb);
-    pack.f32("place", &place)
-        .i16("height", &heights)
-        .u8("reach", &reach)
-        .u8("rail", &offsets)
-        .u8("fence", &fences);
+    pack.steps("edge", &edge, 2).steps("kerb", &kerb, 2);
+    pack.put("place", &place)
+        .steps("height", &heights, 1)
+        .put("reach", &reach)
+        .steps("rail", &offsets, 2)
+        .steps("fence", &fences, 2);
 }
 
 /// The road as photographed, unrolled: along the lap by across it.
