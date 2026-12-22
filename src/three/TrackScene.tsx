@@ -19,7 +19,7 @@ import { pointAt } from "../data/trackGeo.ts";
 import type { TrackGeo } from "../data/trackGeo.ts";
 import { createPins, settlePins, settlePlates } from "../components/cornerPins.ts";
 import { createDroneRig, droneCast } from "../components/droneRig.ts";
-import { fitLap, lapFrame } from "../components/frameTrack.ts";
+import { cornerShift, fitLap, lapFrame } from "../components/frameTrack.ts";
 import { speedRGB } from "../components/speedColour.ts";
 import { useFonts } from "../components/useFonts.ts";
 import { SceneBoundary } from "./CarScene.tsx";
@@ -166,6 +166,12 @@ function Model({
       look = new THREE.Vector3(at.x, at.y * relief, at.z);
       distance = 1150;
       tilt = 57;
+      // Step back along the ground until the corner stands where it should.
+      const up = corner ? (-cornerShift(size.width) / (size.height / 2)) * Math.tan((LENS * Math.PI) / 360) : 0;
+      const lean = (tilt * Math.PI) / 180;
+      const back = (distance * up) / (Math.cos(lean) - up * Math.sin(lean));
+      look.x -= Math.sin(turn) * back;
+      look.z += Math.cos(turn) * back;
     } else {
       const fit = fitLap(track, { ...frame, pitch: 50 });
       look = new THREE.Vector3(fit.x, 20 * relief, fit.z);

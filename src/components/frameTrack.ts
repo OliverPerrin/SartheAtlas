@@ -90,3 +90,10 @@ export function lapFrame(width: number, height: number): Frame {
       : { top: 104, bottom: 156, left: 70, right: width > 1180 ? 346 : 96 },
   };
 }
+
+/**
+ * How far below the middle of the stage a chosen corner should stand, in pixels.
+ * On a phone its card and the panels fill the stage up to about 480 px from the
+ * foot and the title takes the top 90, so it goes above the middle, between them.
+ */
+export const cornerShift = (width: number) => (width > 820 ? 0 : -195);

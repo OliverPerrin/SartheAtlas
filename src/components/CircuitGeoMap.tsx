@@ -31,7 +31,7 @@ import type { CamMode, ColorMode, Tick } from "../three/TrackScene.tsx";
 import { createPins, settlePins, settlePlates } from "./cornerPins.ts";
 import type { Pin } from "./cornerPins.ts";
 import { speedColour } from "./speedColour.ts";
-import { frameTrack, lapFrame } from "./frameTrack.ts";
+import { cornerShift, frameTrack, lapFrame } from "./frameTrack.ts";
 import SkyLayer from "./SkyLayer.tsx";
 import {
   createDroneRig,
@@ -863,6 +863,7 @@ export default function CircuitGeoMap(props: Props) {
         center: geoAt(props.track, corner.fraction),
         zoom: 16.5,
         pitch: tilted ? 55 : 0,
+        offset: [0, cornerShift(map.current.getContainer().clientWidth)],
         duration: 900,
       });
     }
