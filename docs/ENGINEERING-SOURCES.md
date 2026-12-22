@@ -4,7 +4,7 @@ Audit date: 2026-10-01. Scope: the 18 car families in Sarthe Atlas, with their d
 
 ## What this layer establishes
 
-The cited manufacturer, component supplier and organiser material establishes named architectures and selected components. The cutaway remains a procedural assembly study: no factory CAD, homologation drawings, measurement scans or licensed detailed interior assets were obtained. More mesh detail does not imply measured accuracy.
+The cited manufacturer, component supplier and organiser material establishes named architectures and selected components. The cutaway models are drawn to those architectures (`tools/blender/insides.py` lists the figures used per car): no factory CAD, homologation drawings, measurement scans or licensed detailed interior assets were obtained. More mesh detail does not imply measured accuracy. Turbocharger placement on the BMW, Genesis and Alpine prototypes is not published and is representative.
 
 Each component carries `documented` or `representative` evidence. A documented label means its existence or architectural role is supported, **not** that its mesh shape, location, orientation or connections match a production drawing. Representative parts explain an engineering function; their exact installation on the selected car is unverified. System-level source links provide vehicle context and do not certify every illustrative subpart. The UI should preserve both labels and the geometry notice.
 

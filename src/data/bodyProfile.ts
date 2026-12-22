@@ -9,6 +9,8 @@ export type BodySpec = {
   wheelbase: number;
   wheelR: number;
   tyreW: number;
+  /** How far the tyre wall sits inside the widest point of the body. */
+  wheelInset?: number;
   archGap: number;
   floorY: Keys;
   outerZ: Keys;
@@ -131,7 +133,7 @@ export class BodyProfile {
       this.f[key] = monotone(spec[key]);
     this.frontX = spec.length / 2 - spec.frontAxle * spec.length;
     this.rearX = this.frontX - spec.wheelbase;
-    this.wheelZ = spec.width / 2 - spec.tyreW / 2 - 0.025;
+    this.wheelZ = spec.width / 2 - spec.tyreW / 2 - (spec.wheelInset ?? 0.025);
   }
   x(t: number) {
     return this.spec.length / 2 - t * this.spec.length;

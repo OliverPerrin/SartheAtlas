@@ -519,11 +519,8 @@
   width: 100%;
 }
 .explorer .ex-left > .seg button {
-  min-width: 0;
-  flex: 1;
-  font-size: 10px;
-  padding: 0 3px;
-  gap: 3px;
+  /* As wide as its word needs: Hypercar is longer than LMP2. */
+  flex: 1 1 auto;
 }
 .explorer .ex-left > .seg .dot {
   width: 6px;
@@ -1462,5 +1459,48 @@
   }
   .viewer-hint {
     font-size: 12px;
+  }
+}
+/* On a phone the headings and switches sit above the car, not over it. */
+@media (max-width: 820px) {
+  .explorer .ex-stage {
+    height: auto;
+  }
+  .explorer .stage-top {
+    position: relative;
+    background: none;
+    padding: 18px 16px 12px;
+  }
+  .explorer .stage-canvas {
+    flex: none;
+    height: clamp(320px, 96vw, 520px);
+  }
+  .explorer .ex-stage:fullscreen .stage-canvas {
+    flex: 1;
+    height: auto;
+  }
+  .explorer .tools {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    gap: 0;
+  }
+  .explorer .tools .tool {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .explorer .legend {
+    bottom: 66px;
+  }
+  .viewer-hint {
+    top: 8px;
+    bottom: auto;
+    left: 16px;
+  }
+  .study-mode .viewer-fullscreen {
+    top: 6px;
+    bottom: auto;
+    right: 12px;
   }
 }

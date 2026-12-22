@@ -20,7 +20,7 @@ const a = (match: string | string[], at: V3): CalloutAnchor => ({
   at,
 });
 
-// Car-space points that mirror where the procedural assemblies place each
+// Car-space points that mirror where the modelled internals place each
 // part. Front is +X; corner parts use the front +Z corner that the default
 // and running-gear cameras face.
 export function calloutAnchors(

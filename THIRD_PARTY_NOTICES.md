@@ -47,8 +47,8 @@ CC BY-SA license.
 
 ## Study renders
 
-The stills in `public/studies/` are rendered from Sarthe Atlas's own procedural
-engineering studies by `scripts/study-renders/render.mjs`. They are original
+The stills in `public/studies/` are rendered from Sarthe Atlas's own car
+models by `scripts/study-renders/render.mjs`. They are original
 work under the project's terms, not images of the creator-hosted exterior
 models. Each entry's colours are a study based on its team, not official
 artwork.
@@ -66,3 +66,17 @@ consult each distribution's license when redistributing dependencies.
 Vehicle, manufacturer, team, championship and circuit names identify the
 subjects. No trademark rights or endorsement are granted. Sarthe Atlas is not
 affiliated with the ACO, FIA, FIA WEC, IMSA, manufacturers or teams.
+
+## Car models
+
+The meshes in `public/models` are authored by the scripts in `tools/blender`
+and released under this repository's MIT licence. Blender (GPL) is the
+authoring tool only; nothing from it is redistributed.
+
+Proportions and the placing of details were judged by eye from screenshots of
+the creator-hosted exteriors listed above and in `src/data/references.ts`, whose
+creators are credited there, and from race photographs. Those exteriors carry
+different licence labels, some of them non-commercial, editorial or unspecified;
+see `src/data/modelMetadata.ts`. None of the screenshots is stored in the
+repository, and no mesh or texture from a game, a model site or a manufacturer
+is included.

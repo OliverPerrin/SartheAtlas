@@ -5,42 +5,48 @@ import { engineeringDetailsFor } from "../data/engineeringDetails.ts";
 import type { SystemId } from "../data/systems.ts";
 import type { Body } from "./body.ts";
 import { calloutAnchors } from "./calloutAnchors.ts";
+import type { CarMarks } from "./carGlb.ts";
 import { useView } from "./primitives.tsx";
 import type { V3 } from "./primitives.tsx";
 import type { Shape } from "./shapes.ts";
 
+/** The accent, as in the numbered list beside the car. */
+const ACCENT = "#ff1f3d";
 const LABEL_PX = 21;
 const DOT_PX = 9;
 const noRaycast = () => null;
 
 function labelTexture(index: number, text: string) {
-  const h = 64;
-  const font = "600 30px 'DM Sans', Arial, sans-serif";
+  // Two texels to the CSS pixel: one to one on a dense screen, and an even
+  // half on others, so the lettering stays crisp without mipmaps.
+  const h = LABEL_PX * 2;
+  const font = "600 21px Saira, Arial, sans-serif";
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d")!;
   ctx.font = font;
-  const w = Math.ceil(ctx.measureText(text).width) + h + 22;
+  const w = 2 * Math.ceil((ctx.measureText(text).width + h + 16) / 2);
   c.width = w;
   c.height = h;
   ctx.fillStyle = "rgba(7, 11, 18, 0.88)";
   ctx.beginPath();
-  ctx.roundRect(0, 0, w, h, 12);
+  ctx.roundRect(0, 0, w, h, 8);
   ctx.fill();
-  ctx.fillStyle = "#3d7bff";
+  ctx.fillStyle = ACCENT;
   ctx.beginPath();
-  ctx.arc(h / 2, h / 2, 21, 0, Math.PI * 2);
+  ctx.roundRect(6, 6, h - 12, h - 12, 6);
   ctx.fill();
   ctx.fillStyle = "#ffffff";
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
-  ctx.font = "700 27px 'DM Sans', Arial, sans-serif";
-  ctx.fillText(String(index), h / 2, h / 2 + 1);
+  ctx.font = "700 20px Saira, Arial, sans-serif";
+  ctx.fillText(String(index), h / 2, h / 2 + 2);
   ctx.textAlign = "left";
   ctx.font = font;
-  ctx.fillText(text, h + 4, h / 2 + 1);
+  ctx.fillText(text, h + 4, h / 2 + 2);
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
   return { texture, aspect: w / h };
 }
 
@@ -55,7 +61,7 @@ const dotTexture = (() => {
     ctx.beginPath();
     ctx.arc(16, 16, 13, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#3d7bff";
+    ctx.fillStyle = ACCENT;
     ctx.beginPath();
     ctx.arc(16, 16, 9, 0, Math.PI * 2);
     ctx.fill();
@@ -105,9 +111,9 @@ function leaderLine(at: V3) {
     new THREE.Vector3(...at),
   ]);
   const material = new THREE.LineBasicMaterial({
-    color: "#9dbdff",
+    color: "#ffffff",
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.6,
     depthTest: false,
   });
   const line = new THREE.Line(geometry, material);
@@ -152,10 +158,13 @@ export function Callouts({
   system,
   body,
   shape,
+  marks,
 }: {
   system: SystemId;
   body: Body;
   shape: Shape;
+  /** Points noted in the car's model; they replace the estimated ones. */
+  marks?: CarMarks;
 }) {
   const view = useView();
   const visible = view.selected === system;
@@ -173,10 +182,14 @@ export function Callouts({
       if (index < 0) return [];
       used.add(index);
       return [
-        { at: anchor.at, index: index + 1, text: components[index].name },
+        {
+          at: marks?.[system]?.[anchor.match[0]] ?? anchor.at,
+          index: index + 1,
+          text: components[index].name,
+        },
       ];
     });
-  }, [visible, view.car, body, shape, system]);
+  }, [visible, view.car, body, shape, system, marks]);
   const textures = useMemo(
     () => items.map((item) => labelTexture(item.index, item.text)),
     [items],
@@ -242,8 +255,11 @@ export function Callouts({
       if (!label || !dot) return;
       label.visible = dot.visible = lines[i].visible = p.shown;
       if (!p.shown) return;
+      // On whole pixels, top and bottom edges included.
+      const x = Math.round(p.x);
+      const y = Math.round(p.y - labelPx / 2) + labelPx / 2;
       point
-        .set((p.x / size.width) * 2 - 1, 1 - (p.y / size.height) * 2, p.z)
+        .set((x / size.width) * 2 - 1, 1 - (y / size.height) * 2, p.z)
         .unproject(camera);
       root.worldToLocal(point);
       label.position.copy(point);

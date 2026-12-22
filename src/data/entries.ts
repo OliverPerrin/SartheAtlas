@@ -52,9 +52,9 @@ export const entries: Entry[] = [
   { number: "35", carId: "alpine", team: "Alpine Endurance Team", nation: "FRA", drivers: ["António Félix da Costa", "Charles Milesi", "Ferdinand Habsburg"], livery: L("#0f1a33", "#1f5fd6", "#ff5fa2", "shards") },
   { number: "36", carId: "alpine", team: "Alpine Endurance Team", nation: "FRA", drivers: ["Frédéric Makowiecki", "Jules Gounon", "Victor Martins"], livery: L("#0f1a33", "#1f5fd6", "#ff5fa2", "slash") },
   { number: "38", carId: "cadillac", team: "Cadillac Hertz Team Jota", nation: "USA", drivers: ["Sébastien Bourdais", "Earl Bamber", "Jack Aitken"], livery: L("#ffcc00", "#101114", "#ffffff", "chevron") },
-  { number: "50", carId: "ferrari", team: "Ferrari AF Corse", nation: "ITA", drivers: ["Antonio Fuoco", "Nicklas Nielsen", "Miguel Molina"], livery: L("#c8102e", "#1a1a1a", "#ffd21f", "stripe") },
-  { number: "51", carId: "ferrari", team: "Ferrari AF Corse", nation: "ITA", drivers: ["Alessandro Pier Guidi", "James Calado", "Antonio Giovinazzi"], livery: L("#c8102e", "#1a1a1a", "#ffd21f", "stripe") },
-  { number: "83", carId: "ferrari", team: "AF Corse", nation: "ITA", drivers: ["Yifei Ye", "Robert Kubica", "Philip Hanson"], livery: L("#ffd21f", "#1a1a1a", "#c8102e", "stripe") },
+  { number: "50", carId: "ferrari", team: "Ferrari AF Corse", nation: "ITA", drivers: ["Antonio Fuoco", "Nicklas Nielsen", "Miguel Molina"], livery: L("#bf0d14", "#1a1a1a", "#ffd21f", "stripe") },
+  { number: "51", carId: "ferrari", team: "Ferrari AF Corse", nation: "ITA", drivers: ["Alessandro Pier Guidi", "James Calado", "Antonio Giovinazzi"], livery: L("#bf0d14", "#1a1a1a", "#ffd21f", "stripe") },
+  { number: "83", carId: "ferrari", team: "AF Corse", nation: "ITA", drivers: ["Yifei Ye", "Robert Kubica", "Philip Hanson"], livery: L("#ffd21f", "#1a1a1a", "#bf0d14", "stripe") },
   { number: "93", carId: "peugeot", team: "Peugeot TotalEnergies", nation: "FRA", drivers: ["Paul di Resta", "Stoffel Vandoorne", "Nick Cassidy"], livery: L("#2b2e33", "#15171a", "#c6f432", "claw") },
   { number: "94", carId: "peugeot", team: "Peugeot TotalEnergies", nation: "FRA", drivers: ["Loïc Duval", "Malthe Jakobsen", "Théo Pourchaire"], livery: L("#2b2e33", "#15171a", "#c6f432", "claw") },
   { number: "101", carId: "cadillac", team: "Cadillac WTR", nation: "USA", drivers: ["Ricky Taylor", "Jordan Taylor", "Filipe Albuquerque"], livery: L("#0b1f4d", "#c9ccd2", "#d22630", "slash") },
@@ -82,20 +82,20 @@ export const entries: Entry[] = [
   { number: "2", carId: "corvette", team: "TF Sport", nation: "GBR", drivers: ["Prince Jefri Ibrahim", "Afiq Ikhwan", "Ben Green"], livery: L("#f7d117", "#15161a", "#e7e7e7", "slash") },
   { number: "10", carId: "mclaren", team: "Garage 59", nation: "GBR", drivers: ["Antares Au", "Thomas Fleming", "Marvin Kirchhöfer"], livery: L("#ff8000", "#15161a", "#6dc8f2", "fade") },
   { number: "13", carId: "corvette", team: "13 Autosport", nation: "CAN", drivers: ["Orey Fidani", "Lars Kern", "Matthew Bell"], livery: L("#e8e8e8", "#10213f", "#e21c34", "chevron") },
-  { number: "21", carId: "296", team: "Vista AF Corse", nation: "ITA", drivers: ["François Hériau", "Simon Mann", "Alessio Rovera"], livery: L("#c8102e", "#101010", "#ffd21f", "stripe") },
+  { number: "21", carId: "296", team: "Vista AF Corse", nation: "ITA", drivers: ["François Hériau", "Simon Mann", "Alessio Rovera"], livery: L("#bf0d14", "#101010", "#ffd21f", "stripe") },
   { number: "23", carId: "vantage", team: "Heart of Racing Team", nation: "USA", drivers: ["Gray Newell", "Eduardo Barrichello", "Jonny Adam"], livery: L("#0d5c46", "#e8e8e8", "#c7f23a", "wave") },
   { number: "27", carId: "vantage", team: "Heart of Racing Team", nation: "USA", drivers: ["Ian James", "Zacharie Robichon", "Mattia Drudi"], livery: L("#0d5c46", "#e8e8e8", "#c7f23a", "wave") },
   { number: "32", carId: "m4", team: "Team WRT", nation: "BEL", drivers: ["Darren Leung", "Sean Gelael", "Augusto Farfus"], livery: L("#f4f5f6", "#16274d", "#2a8be0", "mstripes") },
   { number: "33", carId: "corvette", team: "TF Sport", nation: "GBR", drivers: ["Ben Keating", "Jonny Edgar", "Nicky Catsburg"], livery: L("#f7d117", "#15161a", "#e7e7e7", "shards") },
   { number: "34", carId: "corvette", team: "Racing Team Turkey by TF", nation: "TUR", drivers: ["Peter Dempsey", "Salih Yoluç", "Charlie Eastwood"], livery: L("#d91e2b", "#f2f2f2", "#15161a", "slash") },
-  { number: "54", carId: "296", team: "Vista AF Corse", nation: "ITA", drivers: ["Thomas Flohr", "Francesco Castellacci", "Davide Rigon"], livery: L("#c8102e", "#101010", "#ffffff", "stripe") },
-  { number: "57", carId: "296", team: "Kessel Racing", nation: "SUI", drivers: ["Takeshi Kimura", "Conrad Laursen", "Daniel Serra"], livery: L("#101010", "#c8102e", "#ffffff", "shards") },
+  { number: "54", carId: "296", team: "Vista AF Corse", nation: "ITA", drivers: ["Thomas Flohr", "Francesco Castellacci", "Davide Rigon"], livery: L("#bf0d14", "#101010", "#ffffff", "stripe") },
+  { number: "57", carId: "296", team: "Kessel Racing", nation: "SUI", drivers: ["Takeshi Kimura", "Conrad Laursen", "Daniel Serra"], livery: L("#101010", "#bf0d14", "#ffffff", "shards") },
   { number: "58", carId: "mclaren", team: "Garage 59", nation: "GBR", drivers: ["Alexander West", "Finn Gehrsitz", "Benjamin Goethe"], livery: L("#15161a", "#ff8000", "#6dc8f2", "fade") },
   { number: "59", carId: "vantage", team: "Racing Spirit of Léman", nation: "FRA", drivers: ["Clément Mateu", "Marius Fossard", "Valentin Hasse Clot"], livery: L("#12306e", "#f2f2f2", "#e3262f", "split") },
   { number: "61", carId: "mercedes", team: "Iron Lynx", nation: "ITA", drivers: ["Martin Berry", "Rui Andrade", "Maxime Martin"], livery: L("#1b1c20", "#a7adb4", "#e5e5e5", "shards") },
   { number: "62", carId: "mercedes", team: "Team Qatar by Iron Lynx", nation: "QAT", drivers: ["Abdulla Al-Khelaifi", "Julian Hanses", "Giuliano Alesi"], livery: L("#f2f2f2", "#8a1538", "#1b1c20", "wave") },
   { number: "69", carId: "m4", team: "Team WRT", nation: "BEL", drivers: ["Anthony McIntosh", "Parker Thompson", "Daniel Harper"], livery: L("#16274d", "#f4f5f6", "#2a8be0", "mstripes") },
-  { number: "74", carId: "296", team: "Kessel Racing", nation: "SUI", drivers: ["Dustin Blattner", "Lorenzo Patrese", "Dennis Marschall"], livery: L("#101010", "#c8102e", "#ffd21f", "shards") },
+  { number: "74", carId: "296", team: "Kessel Racing", nation: "SUI", drivers: ["Dustin Blattner", "Lorenzo Patrese", "Dennis Marschall"], livery: L("#101010", "#bf0d14", "#ffd21f", "shards") },
   { number: "77", carId: "ford", team: "Proton Competition", nation: "GER", drivers: ["Eric Powell", "Ben Tuck", "Sebastian Priaulx"], livery: L("#f2f2f2", "#123a8c", "#e5332a", "slash") },
   { number: "78", carId: "lexus", team: "Akkodis ASP Team", nation: "FRA", drivers: ["Tom Van Rompuy", "Hadrien David", "Jack Hawksworth"], livery: L("#f2f2f2", "#14253f", "#ff6a13", "chevron") },
   { number: "79", carId: "mercedes", team: "Iron Lynx", nation: "ITA", drivers: ["Johannes Zelger", "Matteo Cressoni", "Lin Hodenius"], livery: L("#a7adb4", "#1b1c20", "#e5e5e5", "shards") },
@@ -103,7 +103,7 @@ export const entries: Entry[] = [
   { number: "88", carId: "ford", team: "Proton Competition", nation: "GER", drivers: ["Stefano Gattuso", "Giammarco Levorato", "Logan Sargeant"], livery: L("#123a8c", "#f2f2f2", "#e5332a", "slash") },
   { number: "91", carId: "porsche", team: "Manthey DK Engineering", nation: "GER", drivers: ["James Cottingham", "Timur Boguslavskiy", "Ayhancan Güven"], livery: L("#ffe500", "#1c9c4f", "#141414", "fade") },
   { number: "92", carId: "porsche", team: "The Bend Manthey", nation: "GER", drivers: ["Yasser Shahin", "Riccardo Pera", "Richard Lietz"], livery: L("#1c9c4f", "#ffe500", "#141414", "fade") },
-  { number: "150", carId: "296", team: "Richard Mille AF Corse", nation: "ITA", drivers: ["Custodio Toledo", "Lilou Wadoux", "Riccardo Agostini"], livery: L("#f2f2f2", "#c8102e", "#141414", "wave") },
+  { number: "150", carId: "296", team: "Richard Mille AF Corse", nation: "ITA", drivers: ["Custodio Toledo", "Lilou Wadoux", "Riccardo Agostini"], livery: L("#f2f2f2", "#bf0d14", "#141414", "wave") },
 ];
 
 export const classPanel: Record<ClassName, string> = {
@@ -133,3 +133,6 @@ export function surname(name: string) {
   const i = parts.findIndex((p, k) => k > 0 && particles.includes(p));
   return i > 0 ? parts.slice(i).join(" ") : parts[parts.length - 1];
 }
+
+/** Race numbers on the home page's turntable. Each has a wide still from scripts/study-renders. */
+export const featuredEntries = ["50", "7", "12", "15", "93", "009", "22", "91"];

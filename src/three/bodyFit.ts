@@ -15,7 +15,7 @@ export type BodyOutline = {
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 /**
- * Bends a procedural body toward a measured outline while keeping its own
+ * Bends a body's sections toward a measured outline while keeping its own
  * cross-section design (fender crests, valleys, cabin). Heights shift by the
  * gap between the outline and the body's current top; widths follow the plan
  * but never pinch the body by more than 15% at a station.

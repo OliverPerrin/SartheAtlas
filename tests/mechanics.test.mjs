@@ -4,7 +4,6 @@ import { cars } from "../src/data/cars.ts";
 import { Body } from "../src/three/body.ts";
 import { shapes } from "../src/three/shapes.ts";
 import {
-  annularDiscGeometry,
   engineBanks,
   drivelineInterfaces,
   mechanicalLayout,
@@ -104,27 +103,4 @@ test("known drivetrain and fuel packaging exceptions survive the assembly layout
       `${car.id}: engine inside longitudinal study envelope`,
     );
   }
-});
-
-test("brake rotors have a true central opening and separate thickness for ventilation", () => {
-  const outer = 0.19,
-    inner = 0.085,
-    thickness = 0.006;
-  const g = annularDiscGeometry(outer, inner, thickness);
-  const p = g.getAttribute("position");
-  const n = g.getAttribute("normal");
-  assert.ok(p.array.every(Number.isFinite) && n.array.every(Number.isFinite));
-  const radii = Array.from({ length: p.count }, (_, i) =>
-    Math.hypot(p.getX(i), p.getY(i)),
-  );
-  assert.ok(
-    radii.every((r) => r >= inner - 0.000001 && r <= outer + 0.000001),
-    "no filled hub disc hides the annular rotor opening",
-  );
-  g.computeBoundingBox();
-  assert.ok(
-    Math.abs(g.boundingBox.max.z - g.boundingBox.min.z - thickness) < 0.000001,
-    "rotor skin thickness does not fill the ventilation gap",
-  );
-  g.dispose();
 });

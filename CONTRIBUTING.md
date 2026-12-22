@@ -22,7 +22,8 @@ those external services. Browser automation tooling is optional.
 ## Where to work
 
 - `src/pages/` and `src/components/`: pages and shared interface components.
-- `src/three/`: original procedural engineering studies and rendering.
+- `src/three/`: loading, materials, liveries and staging of the car models, and the other 3D scenes.
+- `tools/blender/`: the car models themselves, as Python; see its README. `npm run models:build` needs Blender 5.
 - `src/data/`: catalogue, entry snapshot, references and geographic helpers.
 - `public/data/`: sourced geography and generated assets; retain provenance.
 - `scripts/` and `tools/circuit-mesh/`: data preparation and optional Rust tools.

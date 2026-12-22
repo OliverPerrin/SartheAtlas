@@ -24,33 +24,65 @@ import type { OrbitControls as OrbitImpl } from "three-stdlib";
 import type { Car } from "../data/cars.ts";
 import type { Entry } from "../data/entries.ts";
 import type { SystemId } from "../data/systems.ts";
-import { CarModel, useBody } from "./CarModel.tsx";
+import { CarAssembly } from "./CarAssembly.tsx";
+import { ModelLoadError, retryCarMeshes } from "./carGlb.ts";
+import { useBody } from "./Part.tsx";
 import type { PaintMode } from "./livery.ts";
 import { Label, ViewCtx } from "./primitives.tsx";
 import type { V3 } from "./primitives.tsx";
 import { refreshShadows, cacheStaticShadows } from "./shadowRefresh.ts";
 
+type Failure = "webgl" | "model" | null;
+
 export class SceneBoundary extends Component<
-  { children: ReactNode },
-  { failed: boolean }
+  { children: ReactNode; subject?: string },
+  { failed: Failure }
 > {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
+  state: { failed: Failure } = { failed: null };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: error instanceof ModelLoadError ? "model" : "webgl" };
   }
+  /** Another car gets its own chance to load. */
+  componentDidUpdate(before: { subject?: string }) {
+    if (this.state.failed === "model" && before.subject !== this.props.subject)
+      this.retry();
+  }
+  retry = () => {
+    retryCarMeshes();
+    this.setState({ failed: null });
+  };
   render() {
-    return this.state.failed ? (
-      <div className="scene-error">
-        <h3>3D view unavailable</h3>
-        <p>
-          Your browser could not start WebGL. The specifications and part notes
-          are still available.
-        </p>
-      </div>
-    ) : (
-      this.props.children
-    );
+    if (this.state.failed === "model")
+      return (
+        <div className="scene-error">
+          <h3>The car did not load</h3>
+          <p>Its model file could not be fetched. Check the connection.</p>
+          <button className="btn" onClick={this.retry}>
+            Try again
+          </button>
+        </div>
+      );
+    if (this.state.failed === "webgl")
+      return (
+        <div className="scene-error">
+          <h3>3D view unavailable</h3>
+          <p>
+            Your browser could not start WebGL. The specifications and part
+            notes are still available.
+          </p>
+        </div>
+      );
+    return this.props.children;
   }
+}
+
+/** Stands in for the car while its files arrive, and says so outside the canvas. */
+function Waiting({ onChange }: { onChange: (waiting: boolean) => void }) {
+  useEffect(() => {
+    onChange(true);
+    return () => onChange(false);
+  }, [onChange]);
+  return null;
 }
 
 import type { Preset } from "./cameraPresets.ts";
@@ -94,6 +126,8 @@ export type SceneProps = {
   night: boolean;
   fontsReady: boolean;
   compact?: boolean;
+  /** Off where the wheel should keep scrolling the page. */
+  zoom?: boolean;
   onInteraction?: () => void;
   bodyRemoved?: boolean;
   wheelsRemoved?: boolean;
@@ -107,6 +141,33 @@ export type SceneProps = {
   /** Tone-mapping exposure override for the lab and render scripts. */
   exposure?: number;
 };
+
+/** The room the paint reflects: dark floor, soft grey walls, brighter above. */
+function StudioWalls({ night }: { night: boolean }) {
+  const map = useMemo(() => {
+    const el = document.createElement("canvas");
+    el.width = 4;
+    el.height = 256;
+    const c = el.getContext("2d")!;
+    const g = c.createLinearGradient(0, 0, 0, 256);
+    for (const [at, tone] of night
+      ? ([[0, 40], [0.35, 26], [0.49, 14], [0.52, 6], [1, 5]] as const)
+      : ([[0, 200], [0.3, 150], [0.46, 104], [0.5, 84], [0.53, 38], [1, 26]] as const))
+      g.addColorStop(at, `rgb(${tone}, ${tone}, ${Math.round(tone * 1.03)})`);
+    c.fillStyle = g;
+    c.fillRect(0, 0, 4, 256);
+    const texture = new THREE.CanvasTexture(el);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
+  }, [night]);
+  useEffect(() => () => map.dispose(), [map]);
+  return (
+    <mesh>
+      <sphereGeometry args={[12, 32, 24]} />
+      <meshBasicMaterial map={map} side={THREE.BackSide} toneMapped={false} />
+    </mesh>
+  );
+}
 
 function Rig({
   preset,
@@ -424,24 +485,27 @@ const Studio = memo(function Studio({
       <>
         <Lightformer
           form="rect"
-          intensity={night ? 1.4 : 3.6}
+          intensity={night ? 1.4 : 3}
           position={[0, 6, 0]}
           rotation-x={Math.PI / 2}
-          scale={[9, 4, 1]}
+          scale={[14, 3, 1]}
         />
+        {/* Long strips either side: the lines that show a panel's shape. */}
         <Lightformer
           form="rect"
-          intensity={night ? 0.8 : 2.2}
-          position={[0, 2.8, 6]}
-          scale={[11, 2, 1]}
+          intensity={night ? 1 : 3.4}
+          position={[0, 4, 6]}
+          rotation-x={0.35}
+          scale={[16, 0.7, 1]}
           color="#ffffff"
         />
         <Lightformer
           form="rect"
-          intensity={night ? 1.4 : 2.8}
-          position={[0, 3, -6]}
+          intensity={night ? 1.4 : 3.4}
+          position={[0, 4, -6]}
+          rotation-x={-0.35}
           rotation-y={Math.PI}
-          scale={[11, 1.5, 1]}
+          scale={[16, 0.7, 1]}
           color="#e3edff"
         />
         <Lightformer
@@ -473,7 +537,7 @@ const Studio = memo(function Studio({
       <directionalLight
         ref={sun}
         position={[3, 7, 4]}
-        intensity={night ? 1.2 : 2.3}
+        intensity={night ? 1.2 : 2.1}
         color="#fff3e5"
         castShadow={!compact}
         shadow-mapSize={wide ? [2048, 2048] : [1024, 1024]}
@@ -489,7 +553,7 @@ const Studio = memo(function Studio({
       />
       <directionalLight
         position={[-4, 3, -5]}
-        intensity={night ? 0.7 : 1.4}
+        intensity={night ? 0.7 : 1.1}
         color="#d9e8ff"
       />
       {night && (
@@ -500,7 +564,8 @@ const Studio = memo(function Studio({
           <directionalLight position={[-1, 1.2, -7]} intensity={1.5} color="#ffb47a" />
         </>
       )}
-      <Environment resolution={256} frames={1}>
+      <Environment resolution={512} frames={1}>
+        <StudioWalls night={night} />
         {environmentLights}
       </Environment>
       <>
@@ -559,7 +624,15 @@ const Studio = memo(function Studio({
 export function CarScene(p: SceneProps) {
   const container = useRef<HTMLDivElement>(null);
   const [rendering, setRendering] = useState(true);
+  const [waiting, setWaiting] = useState(false);
   const [detailRevision, setDetailRevision] = useState(0);
+  // How many groups of parts are missing their file, and how often it was asked for.
+  const [insideMissing, setInsideMissing] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const reportMissing = useCallback(() => {
+    setInsideMissing((n) => n + 1);
+    return () => setInsideMissing((n) => n - 1);
+  }, []);
   const detailReady = useCallback(
     () => setDetailRevision((value) => value + 1),
     [],
@@ -635,7 +708,7 @@ export function CarScene(p: SceneProps) {
     () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   );
   return (
-    <SceneBoundary>
+    <SceneBoundary subject={p.car.id}>
       <div
         ref={container}
         className="car-scene"
@@ -649,7 +722,7 @@ export function CarScene(p: SceneProps) {
           camera={{ position: presetPos.three, fov: 30, near: 0.1, far: 80 }}
           gl={{
             antialias: true,
-            toneMapping: THREE.ACESFilmicToneMapping,
+            toneMapping: THREE.NeutralToneMapping,
             toneMappingExposure: p.exposure ?? (p.night ? 0.9 : 1.05),
           }}
           onCreated={({ gl }) => {
@@ -673,8 +746,8 @@ export function CarScene(p: SceneProps) {
             {usesGarage(studio) && <GarageFloor />}
             {tunnel && <AeroFlow car={p.car} animate={!reducedMotion} />}
             <ViewCtx.Provider value={view}>
-              <Suspense fallback={null}>
-                <CarModel
+              <Suspense fallback={<Waiting onChange={setWaiting} />}>
+                <CarAssembly
                   car={p.car}
                   entry={p.entry}
                   paint={p.paint}
@@ -683,6 +756,8 @@ export function CarScene(p: SceneProps) {
                   onHover={p.onHover}
                   fontsReady={p.fontsReady}
                   onDetailReady={detailReady}
+                  onInsideMissing={reportMissing}
+                  attempt={attempt}
                 />
               </Suspense>
             </ViewCtx.Provider>
@@ -700,6 +775,7 @@ export function CarScene(p: SceneProps) {
           <OrbitControls
             makeDefault
             enablePan={false}
+            enableZoom={p.zoom ?? true}
             minDistance={isInspectionPreset(p.preset) ? 0.18 : 3.2}
             maxDistance={usesGarage(studio) ? 34 : 25}
             autoRotate={p.spin}
@@ -714,6 +790,26 @@ export function CarScene(p: SceneProps) {
             enableDamping
           />
         </Canvas>
+        {insideMissing > 0 && (
+          <div className="inside-missing" role="status">
+            The parts under the bodywork did not load.
+            <button
+              className="btn small"
+              onClick={() => {
+                retryCarMeshes();
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        {waiting && (
+          <div className="car-loading" role="status">
+            <span className="loading-bar" aria-hidden="true" />
+            Loading the {p.car.make} {p.car.name}
+          </div>
+        )}
       </div>
     </SceneBoundary>
   );
