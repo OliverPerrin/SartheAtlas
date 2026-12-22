@@ -428,8 +428,9 @@ export function createDiorama(
     aimLamps(x: number, y: number, z: number, heading: number, power: number) {
       lamps.intensity = power * 900;
       if (!power) return;
-      lamps.position.set(x + Math.cos(heading) * 1.2, y + 1.1, z + Math.sin(heading) * 1.2);
-      lamps.target.position.set(x + Math.cos(heading) * 40, y - 0.6, z + Math.sin(heading) * 40);
+      // Higher than real lamps and dipped, so that it lights the road more than the trees.
+      lamps.position.set(x + Math.cos(heading) * 1.2, y + 2.6, z + Math.sin(heading) * 1.2);
+      lamps.target.position.set(x + Math.cos(heading) * 40, y - 9, z + Math.sin(heading) * 40);
     },
     /** The sky keeps its distance from the eye. */
     follow(eye: THREE.Vector3) {
