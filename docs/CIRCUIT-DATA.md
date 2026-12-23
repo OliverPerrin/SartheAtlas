@@ -25,13 +25,15 @@ The outline stays © OpenStreetMap contributors, ODbL. See [attribution](TRACK-A
 `public/data/twin` holds one model of the circuit, 4.0 km by 6.6 km, that the scale model, the
 aerial map and the lap on the home page all draw (`src/three/twin.ts`). `tools/circuit-twin`
 builds it; [its README](../tools/circuit-twin/README.md) explains the steps. The build of
-22 December 2026 holds 119,822 trees and was made from 6,893 mapped buildings.
+23 December 2026 holds 120,023 trees and was made from 6,893 mapped buildings.
 
 What to keep in mind:
 
 - **Trees** near the road are all kept. Farther than 130 m from it some stand down and their
   neighbours spread a little, so that the wood looks as full with fewer trees. The total is
-  capped at 120,000.
+  held near 120,000. Next to a building only what is dark and green from the air counts as a
+  tree: roofs reach a little past their outline on the map, and to the laser that sliver looks like
+  a row of narrow trees (`eaves` in `tools/circuit-twin/src/trees.rs`).
 - **Roofs** are fitted: flat, single pitch, gable or hipped where one of those matches the scan,
   otherwise a surface through the measured points.
 - **Walls** are tiles chosen by kind of building (house, flats, shed, hall, stone, stand, pits).

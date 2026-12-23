@@ -63,6 +63,26 @@ pub fn chance(a: u64, b: u64) -> f64 {
     ((h ^ (h >> 29)) >> 11) as f64 / (1u64 << 53) as f64
 }
 
+/// Roofs reach a little past the outline on the map, and the sliver that sticks
+/// out looks like a row of narrow trees to the laser. From the air it is pale or
+/// grey, where a crown is dark and green. `away` is metres from the building.
+fn eaves(away: f64, green: f64, light: f64) -> bool {
+    (away <= 3.0 && light > 0.38 && green < 0.09) || (away <= 1.0 && green < 0.03)
+}
+
+/// Metres from a cell to the nearest building, if one is within three.
+fn beside(marks: &Marks, c: u32, r: u32) -> f64 {
+    let mut away = f64::INFINITY;
+    for i in -6i64..=6 {
+        for j in -6i64..=6 {
+            if marks.get(c as i64 + j, r as i64 + i) {
+                away = away.min((i as f64).hypot(j as f64) * marks.step);
+            }
+        }
+    }
+    away
+}
+
 fn blurred(source: &Raster<f32>, marks: &Marks) -> Raster<f32> {
     let kernel = [0.06f32, 0.24, 0.40, 0.24, 0.06];
     let (w, h) = (source.width, source.height);
@@ -212,6 +232,9 @@ pub fn find(
                     || (high > 3.0 && reach < 0.9)
                     || high > 45.0
                 {
+                    return None;
+                }
+                if green < 0.09 && eaves(beside(marks, c, r), green, light) {
                     return None;
                 }
                 // Beside the road stand gantries, masts and fences: only what is
@@ -370,4 +393,27 @@ pub fn pack(grid: &Grid, trees: &[Tree], pack: &mut Builder) -> Vec<Run> {
         .put("green", &green)
         .put("blue", &blue);
     runs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_roofs_edge_is_no_tree() {
+        // Beside the pit straight's stand, as measured; then trees by a house.
+        assert!(eaves(0.5, 0.042, 0.66));
+        assert!(eaves(2.0, 0.019, 0.50));
+        assert!(!eaves(1.5, 0.045, 0.28));
+        assert!(!eaves(0.5, 0.060, 0.30));
+        assert!(!eaves(f64::INFINITY, 0.02, 0.50));
+    }
+
+    #[test]
+    fn the_nearest_building_is_measured() {
+        let mut marks: Marks = Raster::empty(0.0, 0.0, 0.5, 20, 20);
+        marks.data[10 * 20 + 14] = true;
+        assert_eq!(beside(&marks, 10, 10), 2.0);
+        assert_eq!(beside(&marks, 0, 0), f64::INFINITY);
+    }
 }
