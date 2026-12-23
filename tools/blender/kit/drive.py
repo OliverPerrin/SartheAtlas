@@ -275,8 +275,9 @@ def gearbox(c, spec):
         k.cyl((xf - 0.04, q[1] + 0.07, -q[0] - 0.026), (xf + 0.05, q[1] + 0.07, -q[0] - 0.026), 0.026, "anodised_red", n=22)
         k.cyl((xf + 0.05, q[1] + 0.07, -q[0] - 0.026), (xf + 0.07, q[1] + 0.07, -q[0] - 0.026), 0.018, "alloy", n=18)
         top = min(q[2] + 0.02, 0.5)
-        braided(k, [(xf - 0.04, q[1] + 0.07, -q[0] - 0.026), (xf - 0.1, q[1] + 0.1, -q[0] - 0.05), (xf - 0.1, top - 0.04, -q[0] - 0.04), (xf - 0.04, top, -q[0] + 0.05)], 0.0085, "anodised_blue")
-        braided(k, [(xf + 0.07, q[1] + 0.07, -q[0] - 0.026), (xf + 0.12, q[1] + 0.12, -q[0] - 0.045), (xf + 0.09, top - 0.03, -q[0] - 0.02), (xf + 0.03, top, -q[0] + 0.06)], 0.0085, "anodised_blue")
+        out = 0.03 if spec.get("no_diff") else 0.05  # a box inside the cabin has a tunnel close round it
+        braided(k, [(xf - 0.04, q[1] + 0.07, -q[0] - 0.026), (xf - 0.1, q[1] + 0.1, -q[0] - out), (xf - 0.1, top - 0.04, -q[0] - out + 0.01), (xf - 0.04, top, -q[0] + 0.05)], 0.0085, "anodised_blue")
+        braided(k, [(xf + 0.07, q[1] + 0.07, -q[0] - 0.026), (xf + 0.12, q[1] + 0.12, -q[0] - out + 0.005), (xf + 0.09, top - 0.03, -q[0] - 0.02), (xf + 0.03, top, -q[0] + 0.06)], 0.0085, "anodised_blue")
         if spec.get("cooler", True) and not spec.get("on_top"):
             x = x_in + way * span * (0.78 if span > 0.5 else 0.72)
             q = wide(x)
@@ -438,7 +439,9 @@ def suspension(c, front, spec):
     x = c.front if front else c.rear
     way = 1 if front else -1
     gt = c.gt
-    inz = spec.get("in_front" if front else "in_rear", (0.44 if front else 0.4) if gt else (0.245 if front else 0.15))
+    # The driver's feet reach the axle in some cars: their arms meet the tub further out.
+    feet = gt and front and c.lay["cockpit"]["pedals"][0] + 0.2 > x - 0.24
+    inz = spec.get("in_front" if front else "in_rear", (0.52 if feet else 0.44 if front else 0.4) if gt else (0.245 if front else 0.15))
     out = c.wz - 0.115
     lo, up = 0.175, (0.5 if gt else 0.485)
     arm = "anodised_black" if not gt else spec.get("arm", "anodised_black")
@@ -510,7 +513,9 @@ def _coilover_corner(c, x, way, inz, out, lo, up, spec, front):
     k.box((b[0], top + 0.012, b[2]), (0.11, 0.02, 0.09), "alloy", bevel=0.006)
     studs(k, [(b[0] + e, top + 0.022, b[2] + f) for e in (-0.042, 0.042) for f in (-0.03, 0.03)], (0, 1, 0), 0.005)
     # Anti-roll bar with a blade and drop link.
-    bx = x - way * 0.24
+    # Behind the front axle, unless that is where the driver's feet are.
+    turn = way if not front or c.lay["cockpit"]["pedals"][0] + 0.2 <= x - 0.24 else -way
+    bx = x - turn * 0.24
     y = 0.3
     if front:
         k.mark("suspension", "pushrod", a)
@@ -518,9 +523,9 @@ def _coilover_corner(c, x, way, inz, out, lo, up, spec, front):
         k.mark("suspension", "anti-roll", (bx, y, 0.2))
     k.cyl((bx, y, 0), (bx, y, inz + 0.02), 0.0125, "steel", n=16)
     k.ring((bx, y, inz - 0.05), (0, 0, 1), 0.024, 0.0125, 0.022, "alloy", n=20)
-    e = (bx + way * 0.13, y - 0.02, inz + 0.05)
-    k.tube([(bx, y, inz + 0.02), (bx + way * 0.03, y, inz + 0.045), e], [0.0115, 0.011, 0.009], "steel", n=12, squash=0.5)
-    link(k, e, (e[0] + way * 0.02, lo + 0.03, inz + 0.1), 0.006, "steel", ends=0.009)
+    e = (bx + turn * 0.13, y - 0.02, inz + 0.05)
+    k.tube([(bx, y, inz + 0.02), (bx + turn * 0.03, y, inz + 0.045), e], [0.0115, 0.011, 0.009], "steel", n=12, squash=0.5)
+    link(k, e, (e[0] + turn * 0.02, lo + 0.03, inz + 0.1), 0.006, "steel", ends=0.009)
 
 
 def _pushrod_corner(c, x, way, inz, out, lo, up, spec, front):
@@ -545,20 +550,32 @@ def _pushrod_corner(c, x, way, inz, out, lo, up, spec, front):
         k.plate(hull([(pivot[2], pivot[1], 0.024), (eye[2], eye[1], 0.013), (arm[2], arm[1], 0.013)], 18), "front", float(pivot[0]) + e, 0.006, "titanium", bevel=0.001)
     k.cyl(tuple(pivot - np.array((0.026, 0, 0))), tuple(pivot + np.array((0.026, 0, 0))), 0.0165, "alloy", n=18)
     if spec.get("torsion", True):
-        k.cyl(tuple(pivot), tuple(pivot - np.array((way * 0.24, 0, 0))), 0.0115, "steel", n=16)
-        k.lathe([(0, 0), (0, 0.022), (0.03, 0.022), (0.034, 0.016), (0.04, 0)], tuple(pivot - np.array((way * 0.23, 0, 0))), (-way, 0, 0), "alloy", n=18)
+        end = 0.24
+        if front and not c.gt:
+            end = min(end, max(0.08, pivot[0] - c.lay["cockpit"]["dash"][0] - 0.1))
+        k.cyl(tuple(pivot), tuple(pivot - np.array((way * end, 0, 0))), 0.0115, "steel", n=16)
+        k.lathe([(0, 0), (0, 0.022), (0.03, 0.022), (0.034, 0.016), (0.04, 0)], tuple(pivot - np.array((way * (end - 0.01), 0, 0))), (-way, 0, 0), "alloy", n=18)
         k.cyl(tuple(arm), (arm[0], arm[1] - 0.012, 0.055), 0.0165, spec.get("damper", "gold"), n=18)
         k.cyl((arm[0], arm[1] - 0.012, 0.055), (arm[0], arm[1] - 0.014, 0.0), 0.0065, "chrome", n=12)
         rod_end(k, arm, (0, 0, -1), (1, 0, 0), 0.011)
     else:
         coilover(k, tuple(arm), (x - way * 0.24, y - 0.01, 0.075), spec.get("spring", "yellow"), spec.get("damper", "gold"), r=0.026, coils=8, wire=0.0046)
-    # Side damper lying back along the tub or box.
-    b = pivot + np.array((-way * 0.24, -0.012, 0.012 if not front else -0.03))
-    k.cyl(tuple(b), tuple(b + (arm + np.array((-way * 0.05, -0.02, 0)) - b) * 0.62), 0.0185, spec.get("damper", "gold"), n=20)
-    k.cyl(tuple(b), tuple(arm + np.array((0, -0.03, 0.0))), 0.0062, "chrome", n=12)
-    rod_end(k, b, arm - b, (0, 0, 1), 0.011)
-    braided(k, [tuple(b + np.array((0, 0.018, 0))), tuple(b + np.array((-way * 0.03, 0.05, -0.02))), tuple(b + np.array((-way * 0.1, 0.03, -0.05)))], 0.005, "anodised_red")
-    k.cyl(tuple(b + np.array((-way * 0.1, 0.03, -0.05))), tuple(b + np.array((-way * 0.2, 0.03, -0.05))), 0.0165, spec.get("damper", "gold"), n=18)
+    # Side damper lying back along the tub or box, or forward along the nose
+    # where the driver sits so far ahead that it would reach into the cockpit.
+    tight = front and not c.gt and pivot[0] - 0.44 < c.lay["cockpit"]["dash"][0] + 0.06
+    if tight:
+        b = pivot + np.array((0.24, -0.012, -0.03))
+        b[1] = c.under(b[0], b[2], b[1], 0.05)
+        k.cyl(tuple(b), tuple(b + (arm + np.array((0.05, -0.02, 0)) - b) * 0.62), 0.0185, spec.get("damper", "gold"), n=20)
+        k.cyl(tuple(b), tuple(arm + np.array((0, -0.03, 0.0))), 0.0062, "chrome", n=12)
+        rod_end(k, b, arm - b, (0, 0, 1), 0.011)
+    else:
+        b = pivot + np.array((-way * 0.24, -0.012, 0.012 if not front else -0.03))
+        k.cyl(tuple(b), tuple(b + (arm + np.array((-way * 0.05, -0.02, 0)) - b) * 0.62), 0.0185, spec.get("damper", "gold"), n=20)
+        k.cyl(tuple(b), tuple(arm + np.array((0, -0.03, 0.0))), 0.0062, "chrome", n=12)
+        rod_end(k, b, arm - b, (0, 0, 1), 0.011)
+        braided(k, [tuple(b + np.array((0, 0.018, 0))), tuple(b + np.array((-way * 0.03, 0.05, -0.02))), tuple(b + np.array((-way * 0.1, 0.03, -0.05)))], 0.005, "anodised_red")
+        k.cyl(tuple(b + np.array((-way * 0.1, 0.03, -0.05))), tuple(b + np.array((-way * 0.2, 0.03, -0.05))), 0.0165, spec.get("damper", "gold"), n=18)
     # Anti-roll bar: tee and blades.
     bx = x + way * 0.075
     k.cyl((bx, y - 0.03, 0), (bx, y - 0.03, max(0.05, inz - 0.07)), 0.0105, "titanium", n=16)
@@ -641,9 +658,10 @@ def cooling_gt(c, spec, engine_port):
                 rear = c.lay["layout"]["fuelX"] - 0.2 if not nosed else c.lay["cabin"]["roof"] - 0.55
                 b = far + np.array((0, -0.05 * i, 0))
                 if nosed:
-                    pts += [(c.front - 0.05, 0.2, q * 0.34), (wall + 0.12, 0.17, q * 0.32)]
+                    pts += [(c.front - 0.05, 0.2, q * 0.34), (wall + 0.17, 0.17, q * 0.3)]
                 else:
-                    pts += [(c.front - 0.05, 0.2, q * 0.3)]
+                    pts += [(max(c.front + 0.02, wall + 0.2), 0.2, q * 0.28)]
+                pts += [(wall + 0.05, 0.167, q * 0.1)]
                 pts += [(wall - 0.1, 0.165, q * 0.075), (rear + 0.2, 0.165, q * 0.075)]
                 if nosed:
                     pts += [(rear - 0.12, 0.17, q * 0.2), (c.rear + 0.05, 0.16, q * 0.23), b + np.array((-0.1, -0.02, q * 0.03)) if i else b + np.array((0.06, 0.02, q * 0.05))]
@@ -754,9 +772,9 @@ def fuel(c, spec):
             k.cyl((x + u, y1 + 0.008, v), (x + u, y1 + 0.03, v), 0.02, "alloy", n=20)
             k.fitting((x + u, y1 + 0.03, v), np.array((0, 1.0, 0)), 0.0085, m)
         plug(k, (x + 0.05, y1 + 0.008, 0.06), (0, 1, 0), 0.011, tail=(x - 0.03, y1 + 0.05, 0.0))
-        back = -1 if not front else -1
-        braided(k, [(x - 0.045, y1 + 0.05, -0.06), (x - 0.06, y1 + 0.085, -0.08), (x - d / 2 - 0.02, y1 + 0.05, -0.12), (x - d / 2 - 0.05, y1 - 0.12, -0.14)], 0.0085, None)
-        braided(k, [(x + 0.045, y1 + 0.05, -0.06), (x + 0.02, y1 + 0.1, -0.1), (x - d / 2 - 0.02, y1 + 0.06, -0.15), (x - d / 2 - 0.05, y1 - 0.12, -0.17)], 0.0085, None)
+        end = 1 if front else -1  # the lines leave on the side away from the cabin
+        braided(k, [(x - 0.045, y1 + 0.05, -0.06), (x + end * 0.06, y1 + 0.085, -0.08), (x + end * (d / 2 + 0.02), y1 + 0.05, -0.12), (x + end * (d / 2 + 0.05), y1 - 0.12, -0.14)], 0.0085, None)
+        braided(k, [(x + 0.045, y1 + 0.05, -0.06), (x + end * -0.02, y1 + 0.1, -0.1), (x + end * (d / 2 + 0.02), y1 + 0.06, -0.15), (x + end * (d / 2 + 0.05), y1 - 0.12, -0.17)], 0.0085, None)
         # Filler: a hose from the dry-break coupling in the flank or roof.
         f = spec.get("filler")
         if f:

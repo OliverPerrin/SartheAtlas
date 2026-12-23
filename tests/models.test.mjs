@@ -1,18 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { cars } from "../src/data/cars.ts";
 import { Body } from "../src/three/body.ts";
 import { shapes } from "../src/three/shapes.ts";
 import { looks } from "../src/three/modelMaterials.ts";
 
 function readGlb(path) {
-  const data = readFileSync(path);
+  const zipped = readFileSync(path);
+  const data = gunzipSync(zipped);
   assert.equal(data.readUInt32LE(0), 0x46546c67, `${path}: glTF magic`);
   assert.equal(data.readUInt32LE(8), data.byteLength, `${path}: declared length`);
   const jsonLength = data.readUInt32LE(12);
   const json = JSON.parse(data.subarray(20, 20 + jsonLength).toString());
-  return { json, kb: data.byteLength / 1024 };
+  return { json, kb: zipped.byteLength / 1024 };
 }
 
 /** World-space bounds of every mesh whose name passes, from the quantised accessors. */
@@ -34,12 +36,12 @@ function bounds(json, pass) {
 const parts = (json) => new Set(json.nodes.map((node) => node.name.split("/")[0]));
 
 /** Largest acceptable download for each file, in KB. */
-const budget = { "": 760, ".lod": 240, ".cabin": 480, ".inside": 2200 };
+const budget = { "": 480, ".lod": 160, ".cabin": 280, ".inside": 1080 };
 
 const files = (id) =>
   Object.fromEntries(
     Object.keys(budget).map((suffix) => {
-      const path = `public/models/${id}${suffix}.glb`;
+      const path = `public/models/${id}${suffix}.glb.gz`;
       assert.ok(existsSync(path), `${path} exists; run npm run models:build`);
       return [suffix, { path, ...readGlb(path) }];
     }),
@@ -58,7 +60,7 @@ test("every modelled car ships its four files within budget", () => {
       }
     }
   }
-  const shipped = readdirSync("public/models").filter((f) => f.endsWith(".glb")).map((f) => f.split(".")[0]);
+  const shipped = readdirSync("public/models").filter((f) => f.endsWith(".glb.gz")).map((f) => f.split(".")[0]);
   assert.deepEqual([...new Set(shipped)].sort(), cars.map((car) => car.id).sort(), "no orphaned or missing models");
 });
 

@@ -1,51 +1,54 @@
 :root {
-  /* Surfaces: neutral carbon, never navy. */
-  --bg: #060607;
-  --bg2: #0b0b0d;
-  --panel: #111114;
-  --panel2: #18181c;
-  --line: rgba(255, 255, 255, 0.1);
-  --line2: rgba(255, 255, 255, 0.2);
-  --text: #f2f1ec;
-  --muted: #aeada6;
-  --dim: #85847e;
-  /* The three WEC class colours. Red is also the one action colour;
-     blue and orange only ever identify a class. */
+  /* A studio picture's floor falls off into the page. */
+  --falloff:
+    linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent),
+    linear-gradient(180deg, transparent, #000 10%, #000 62%, transparent 98%);
+  /* Surfaces: near black, with nothing blue in it. Lines do the dividing;
+     a panel is only for things that float over a picture. */
+  --bg: #070708;
+  --bg2: #0b0b0c;
+  --panel: #111113;
+  --panel2: #18181a;
+  --glass: rgba(10, 10, 11, 0.78);
+  --line: rgba(255, 255, 255, 0.12);
+  --line2: rgba(255, 255, 255, 0.24);
+  --text: #f3f1ea;
+  --muted: #a9a7a0;
+  --dim: #7f7d77;
+  /* The three WEC class colours. They only ever name a class: actions and
+     states are off-white. */
   --hyper: #ff1f3d;
   --lmp2: #2f7bff;
   --gt3: #ff8a1f;
-  --accent: var(--hyper);
-  --accent-ink: #ffffff;
-  --accent-deep: #d90f2c;
-  --blue: var(--hyper);
-  --tricolor: linear-gradient(90deg, var(--hyper) 0 33.34%, var(--lmp2) 0 66.67%, var(--gt3) 0);
+  --accent: #f3f1ea;
+  --accent-ink: #0a0a0b;
+  --accent-deep: #ffffff;
   /* Two typefaces: Saira for display, data and controls (its condensed cut
-     for dense names and numbers), Geist for reading. The serif and mono
-     tokens remain as aliases for older rules. */
+     for dense names and numbers), Geist for reading. */
   --wide: "Saira", "Arial Black", system-ui, sans-serif;
   --display: "Saira Condensed", "Saira", "Arial Narrow", sans-serif;
   --sans: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --serif: var(--wide);
-  --mono: var(--sans);
   /* Type scale. */
-  --t-xs: 12.5px;
+  --t-xs: 13px;
   --t-sm: 14px;
   --t-base: 16px;
   --t-lg: 18px;
   --t-xl: 21px;
   --t-2xl: 28px;
-  --t-h3: clamp(22px, 2vw, 28px);
-  --t-h2: clamp(32px, 4.4vw, 64px);
-  --t-h1: clamp(44px, 7vw, 112px);
+  --t-h3: clamp(21px, 1.7vw, 24px);
+  --t-h2: clamp(32px, 3.4vw, 52px);
+  --t-h1: clamp(42px, 5.2vw, 80px);
   /* Controls. */
   --ctl: 44px;
-  --ctl-sm: 34px;
-  --r-ctl: 9px;
-  --r-plate: 4px;
-  --radius: 10px;
+  --ctl-sm: 36px;
+  --r-ctl: 4px;
+  --r-plate: 2px;
+  --radius: 2px;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out: cubic-bezier(0.76, 0, 0.24, 1);
-  --gutter: clamp(16px, 3.4vw, 56px);
+  --gutter: clamp(18px, 3.4vw, 56px);
+  /* The space between two sections. */
+  --between: clamp(88px, 10vw, 160px);
   --header: 64px;
   font-family: var(--sans);
   color: var(--text);
@@ -126,8 +129,8 @@ p {
   );
 }
 ::selection {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: #f3f1ea;
+  color: #0a0a0b;
 }
 button svg,
 a svg {

@@ -1,66 +1,74 @@
 # Performance
 
-Verified locally on 1 October 2026. These measurements use the production build and the native T3 browser; they are not physical-phone FPS or production-network benchmarks.
+Measured on 23 December 2026 in a desktop browser at 1440 × 900, from a production build served
+locally with Brotli, with an empty cache, 8 seconds after opening the page. They are transfer
+sizes, not frame rates, and say nothing about a particular phone or network.
 
-## Startup
+## What each page downloads
 
-The homepage displays the creator's poster first. **Start 3D viewer** loads only the selected exterior. Changing the featured car unloads the previous iframe and returns to a poster. The full car explorer still opens its selected detailed exterior automatically when visible.
+| Page | Before | After | Requests |
+| --- | ---: | ---: | ---: |
+| Home, before the film | 1,283 KB | 468 KB | 26 → 10 |
+| Car | 1,616 KB | 1,381 KB | 36 → 36 |
+| Field | 484 KB | 546 KB | 33 → 30 |
+| Circuit | 1,503 KB | 5,115 KB | 85 → 79 |
 
-Three.js, MapLibre, exterior tuning, the engineering scene, catalog and sources routes are outside the initial JavaScript graph. Fonts load without blocking first paint. The homepage circuit guide loads its outline and pit route only as it approaches the viewport; it does not request elevation or building context.
+"Before" is the site as of `14da5ca`. Its fonts came from Google and are missing from its totals
+(about 120 to 170 KB); they are included afterwards. The circuit grew because it is a different
+thing: 2.3 MB of measured ground, road, trees and buildings and 1.8 MB of pictures of them replace a
+flat map with drawn-up blocks.
 
-| Measurement | Before | After |
-| --- | ---: | ---: |
-| Initial static JavaScript, decoded | 757,366 B | 315,129 B |
-| Initial static JavaScript, Node gzip | 221,874 B | 97,856 B |
-| Automatic homepage exterior iframes | 1 | 0 |
-| Automatic homepage circuit-data requests | Outline, context, pit route | 0 |
-| First contentful paint, one local navigation | 548 ms | 208 ms |
+The home film is streamed after the page has settled and only while it is on screen. It is 2560 by
+1440 and weighs 9.3 MB as AV1, which most browsers play, 13.3 MB as HEVC for Apple devices without
+AV1, or 14.7 MB as H.264 at 1080p. The upright film for phones is 4.4, 5.9 or 9.7 MB. It lasts forty
+seconds. Nobody who asks for reduced motion or data saving downloads it.
 
-The final static graph is approximately 58% smaller decoded and 56% smaller compressed. Byte totals include the entry and its recursively reachable static imports, excluding dynamic imports, CSS, images and fonts. Gzip uses the same Node defaults for both builds. The old build was frozen under `/tmp/sarthe-performance-before/dist` and served on port 4174; the revised build was served on 4173. Different local origins avoid sharing application assets, but third-party font/image caches may be shared. The paint timings are individual samples from the poster-first pass before responsive thumbnails were added, not a distribution or guarantee.
+## Start
 
-`npm run build` now writes Vite's manifest and runs `scripts/check-startup.mjs`. It rejects heavy viewer chunks in the startup graph and enforces a 120 KiB gzip JavaScript budget. `tests/startup.test.mjs` verifies graph traversal and the initial poster-only homepage.
+The first page needs 295 KB of JavaScript, 94 KB gzipped. Three.js, MapLibre, the car scene, the
+catalogue and the sources are loaded when a page needs them. `npm run build` runs
+`scripts/check-startup.mjs`, which fails above 120 KiB gzipped or when a 3D viewer slips into the
+first load.
 
-## Poster images
+Fonts are three variable WOFF2 files in `src/fonts`, served with the site. The two that appear in
+the first screen are preloaded, so no other server is involved in the first paint.
 
-All 18 references now retain verified 256/720/1024/1920-pixel thumbnail variants from the original host. Cards use responsive sizes, and the mobile hero uses a compact picture source. The large desktop hero retains its original image. Different thumbnail families, aspect crops and missing reviewed posters are rejected by the refresh script; existing attribution and metadata fields are preserved.
+## Files that ship packed
 
-At DPR 2, the native desktop hero selected 1920 pixels, a 330-pixel card selected 720, and a 375-pixel mobile hero selected 1024. A speculative original-image request during picture mounting was also removed: fresh mobile navigation recorded only the compact Ferrari image, while resizing to desktop restored the original. For the Ferrari poster, HTTP lengths matched the source metadata:
+| Files | How | Before | After |
+| --- | --- | ---: | ---: |
+| 18 cars, four files each | 16-bit positions, 8-bit normals, meshopt, gzip | 58.6 MB | 30.3 MB |
+| Circuit geometry | columns of small integers, gzip | 3.93 MB | 1.89 MB |
+| Tree sheets | AVIF, outlines at a lower quality than colour | 3.55 MB | 2.88 MB |
 
-| Image | Bytes | Reduction from original |
-| --- | ---: | ---: |
-| Original 1920-pixel poster | 240,886 | — |
-| Mobile 1024-pixel poster | 74,160 | 69% |
-| Card 720-pixel poster | 43,468 | 82% |
+**Cars.** Meshopt arranges its output for a general compressor to finish, but hosts do not compress
+`.glb` files, so `tools/blender/pack.mjs` gzips them and `src/three/carGlb.ts` unpacks them with the
+browser's own `DecompressionStream`. Reading the largest file takes about 25 ms on a laptop. A car
+opens with its exterior and cockpit; what is under the skin is fetched when the car is opened, or
+when the pointer rests on something that will need it.
 
-These are image-file sizes for this reference, not total-page transfer figures. Other references differ. Tests verify that all responsive variants retain the reviewed poster family and aspect ratio.
+**Circuit.** The Rust tool in `tools/circuit-twin` does the work once so that no visitor's browser
+has to. Every column is stored as whole steps (4 cm for the ground, 16 cm for trees), then as the
+difference from a neighbour or a prediction, then with low and high bytes apart. Roofs and walls are
+sent as outlines and refer back to faces already seen; `src/data/twin.ts` raises them again. Undoing
+all of it takes 17 to 27 ms. The largest error is 2 cm in the ground and 8 cm in the place of a
+tree; buildings come out identical. `ts-rs` writes the TypeScript types from the Rust ones, so the
+two sides cannot drift apart.
 
-## Exterior viewers
+`vercel.json` keeps film, models, stills and pictures in the browser for a day and lets it show a
+stored copy for a month while it looks for a newer one.
 
-- Bootstrap is serialized, cancellable and delayed until the viewer is visible. Captured frames are stopped and blanked on unload; camera-fit timers are cancelled.
-- Standard textures stream first, with expensive ambient-occlusion/reflection passes disabled initially. **High detail** restores HD textures and the authored/model-specific effects. Mesh geometry, original texture bindings and material corrections are retained.
-- Offscreen or hidden viewers pause rendering and turntable work. Rapid activation, car changes and unloading were exercised with no late startup or texture calls after cancellation.
-- The model host controls asset availability, compression and mesh delivery. Cross-origin timing restrictions prevent reliable total download-byte measurements from the parent page. Native background-preview frame scheduling also prevents a defensible device FPS claim.
+## Drawing
 
-## Engineering study
+- Scenes draw on demand. Nothing is drawn off screen, in a hidden tab, or while nothing moves.
+- Trees near the camera are solid; farther ones are pictures that turn to the camera, drawn in one
+  call per kind. The circuit has 120,023 of them.
+- Interior views open with a path-traced still, 135 KB on a desktop and 32 KB on a phone, and hand
+  over to the live model when it is dragged.
+- The pixel ratio is capped. While a lap plays, the scale model lowers it by itself if frames take
+  too long, and draws a sharp picture again when the lap stops (`src/three/KeepPace.tsx`).
 
-Opaque, assembled cars retain visible cockpit/brake silhouettes. Detailed cockpit and mechanical modules are imported and constructed when internal selection, transparency, removal, explosion or inspection makes them visible. Sectional mechanisms remain separately gated by the housing control. Wheel spokes are instanced and their geometry/brand textures shared.
-
-On the same assembled Ferrari study, scene inspection measured meshes **760 → 169**, renderer geometry resources **772 → 123**, texture resources **23 → 13**, and reported renderer calls **1,116 → 173**. Reported triangles fell from 546,268 to 212,242. Renderer call counts include the measured rendering passes; they are not a guaranteed per-frame budget for every view. Revealing detailed parts increases these counts intentionally. Full cutaway fidelity remains available.
-
-Rendering uses demand frames while idle and suspends outside the viewport/hidden tabs. Contact-shadow targets are reused through pose and underside-camera changes; asynchronous detail reveals explicitly refresh cached shadows. Day/night lighting reuses its environment cube target. Repeat reveal/reset checks cover resource retention and camera/control response.
-
-Two underside/overview cycles and two day/night cycles held exactly 123 geometry resources / 13 textures. Two Powertrain reveal/reset cycles each measured 169 meshes / 123 geometries / 13 textures assembled, 658 / 611 / 14 with the mechanisms revealed, then 169 / 123 / 13 after Reset. The mechanism meshes were present on reveal and absent after reset. No ongoing buffer growth was observed within these bounded checks.
-
-## Circuit
-
-- The shared outline/context loader removes duplicate context fetching. Map readiness still includes sourced terrain and all 122 route segments.
-- The 14,092,562-byte building GeoJSON is requested by the map worker only after **Buildings** is enabled, once per map instance. Driving-study buildings load only when that study opens.
-- Lap telemetry has a separate store. The page subscribes to section changes; visible HUD readouts subscribe independently. Pause and visibility suspension stop animation work.
-- The map canvas caps device pixel ratio at 1.5. In a DPR-2 native preview its raster measured 1,898 × 1,110 instead of 2,530 × 1,480, about 44% fewer pixels. Imagery and terrain sources/resolution are unchanged.
-- A spatial corridor index preserves the same 2,898 nearby driving-study buildings while reducing local selection time from 13.3 to 6.7 ms in the measured sample. Source footprints and ground elevations are preserved.
-- Native checks verified one core-context fetch, one building-layer fetch across off/on toggles, valid terrain queries, pit inspection, mobile width bounds, zero paused HUD mutations and zero paused driving-study draws. Corner interaction resumed rendering.
-
-## Reproduce
+## Measure again
 
 ```sh
 npm test
@@ -69,6 +77,5 @@ npm run build
 npm run preview
 ```
 
-Inspect a fresh homepage in browser Network/Performance panels before starting 3D. Scroll to the circuit guide, then activate an exterior, change cars and navigate away. In the engineering study compare assembled/revealed/reset resource counts. On the atlas enable Buildings, toggle it off/on, pause the lap and inspect the pit route. Use a real phone and throttled network for device-specific profiling; local preview measurements do not establish all-device performance.
-
-The subsequent 2 October pass replaces driving-study JSON parsing/extrusion with Rust-prepared indexed meshes and caches repeated car projection calculations. See [updated measurements and reproduction steps](RUST-PERFORMANCE.md).
+Use a private window with the network panel open and the cache off. For frame rates use a real phone:
+a desktop browser that pretends to be one still has a desktop's graphics card.

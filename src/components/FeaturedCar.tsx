@@ -6,7 +6,7 @@ import { CarScene } from "../three/CarScene.tsx";
 import { useFonts } from "./useFonts.ts";
 
 const ignore = () => {};
-// As in the wide stills (scripts/study-renders), so the car takes over from its picture.
+// As in the wide stills (tools/film/portraits.py), so the car takes over from its picture.
 const WIDE_POSE: [number, number, number] = [3.55, 1.06, 4.02];
 
 /** The home page's turntable: one car, closed, turning until it is dragged. */

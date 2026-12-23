@@ -2,23 +2,25 @@
 
 [![Check](https://github.com/OliverPerrin/SartheAtlas/actions/workflows/check.yml/badge.svg)](https://github.com/OliverPerrin/SartheAtlas/actions/workflows/check.yml)
 
-An independent, open-source Le Mans car and circuit explorer. Take apart 18 car families from the 2026 24 Hours of Le Mans in interactive 3D, with the parts of each system labelled, then explore the Circuit de la Sarthe over real aerial imagery and terrain. Built with React, TypeScript, Three.js, React Three Fiber and MapLibre.
+An independent, open-source Le Mans car and circuit explorer. Take apart 18 car families from the 2026 24 Hours of Le Mans in interactive 3D, with the parts of each system labelled, then explore a Circuit de la Sarthe built from the national laser scan, tree by tree. Built with React, TypeScript, Three.js, React Three Fiber and MapLibre.
 
 **[Open the live site →](https://sartheatlas.vercel.app)**
 
-[![The home page at dusk: a Ferrari 499P under the bridge, with a clock that runs the light through the race](docs/media/home.jpg)](https://sartheatlas.vercel.app)
+[![The home page at dusk: a Ferrari 499P at speed, with a clock that follows the race](docs/media/home.jpg)](https://sartheatlas.vercel.app)
 
-| Engineering studies | Circuit atlas |
+| Inside every car | Every engine |
 | --- | --- |
-| [![Ferrari 499P powertrain study with numbered callouts matching the component list](docs/media/engineering-study.jpg)](https://sartheatlas.vercel.app/?page=car&car=ferrari&view=study) | [![Circuit de la Sarthe over aerial imagery with the lap simulation](docs/media/circuit-atlas.jpg)](https://sartheatlas.vercel.app/?page=circuit) |
+| [![The Ferrari 499P opened up at the back: V6, gearbox, dampers and radiators, with numbered parts](docs/media/engineering-study.jpg)](https://sartheatlas.vercel.app/?page=car&car=ferrari&inside=powertrain) | [![Renders of the engines of the field, each on a stand](docs/media/engines.jpg)](https://sartheatlas.vercel.app/?page=field&view=engines) |
+| **The circuit from the air** | **A lap along the road** |
+| [![The Circuit de la Sarthe with its woods and towns in 3D and three cars on their lap](docs/media/circuit-atlas.jpg)](https://sartheatlas.vercel.app/?page=circuit) | [![Following the Ferrari down the Mulsanne straight between measured trees](docs/media/circuit-ride.jpg)](https://sartheatlas.vercel.app/?page=circuit&view=3d) |
 
-<sub>Car models are original work made for this project, not manufacturer CAD. Aerial imagery © IGN BD ORTHO, terrain © IGN RGE ALTI, buildings © IGN BD TOPO, track © OpenStreetMap contributors.</sub>
+<sub>Car models are original work made for this project, not manufacturer CAD. Ground, trees and buildings © IGN LiDAR HD, BD ORTHO and BD TOPO, track © OpenStreetMap contributors.</sub>
 
 [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/OliverPerrin/SartheAtlas/issues/new/choose) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Background
 
-I love F1 and WEC, so I decided to make a full WEC site, based on similar things people had done for F1. I had agents do all the 3D modelling, as I was using it as a benchmark for how well models were improving and which could help me most with my other work. The [Rust additions](docs/RUST-PERFORMANCE.md) were my idea: I told the models what needed doing to make it faster.
+I love F1 and WEC, so I decided to make a full WEC site, based on similar things people had done for F1. I had agents do all the 3D modelling, as I was using it as a benchmark for how well models were improving and which could help me most with my other work. The [Rust additions](docs/PERFORMANCE.md) were my idea: I told the models what needed doing to make it faster.
 
 ## Run locally
 
@@ -38,7 +40,7 @@ npm run build
 npm run preview
 ```
 
-The production output is `dist/`. It is a static site suitable for Vercel, Netlify or any static host. Navigation uses query parameters, so deep links need no server rewrites. No API keys or backend are required. Google Fonts, the detailed Sketchfab exterior viewers and IGN aerial/cartographic tiles use third-party requests. Elevation tiles, building data, the lap outline and the engineering cutaway are served locally.
+The production output is `dist/`. It is a static site suitable for Vercel, Netlify or any static host. Navigation uses query parameters, so deep links need no server rewrites. No API keys or backend are required. The Sketchfab exterior viewers and IGN's wider aerial and map tiles are third-party requests; everything else is served from the site itself.
 
 ## Contributing
 
@@ -60,8 +62,9 @@ The catalogue is a dated provisional snapshot, not a live entry list. Keep sourc
 - Open housings cuts the engine and gearbox castings in half to show pistons, rods, crank, cams, valves, water jackets, shafts and gear pairs. Internal dimensions, ratios and timing are illustrative.
 - Team-inspired colour studies and Ferrari number / palette options.
 - 18 attributed creator-hosted exteriors on Sketchfab as a second view for comparison, with explicit year and variant caveats.
-- Georeferenced Circuit de la Sarthe atlas with IGN aerial photography, real ground relief, mapped buildings, selectable corners and an interactive elevation profile. The sourced pit route includes entry and exit, with overhead inspection and close-up controls. "Ride along" follows a car round the lap in either view. Both share one clock, with the whole lap drawn as a speed trace to scrub through.
-- A scale model of the circuit in 3D: measured ground, mapped woods, hedges, roads and buildings, at any hour of the race.
+- 90 path-traced pictures: every engine on a stand, and every cockpit, pedal box, powertrain and front corner from the same place as the live view, which takes over when it is dragged.
+- Aerial map of the Circuit de la Sarthe with IGN photography, real ground, 120,000 trees and every building in 3D, selectable corners and an interactive elevation profile. The sourced pit route includes entry and exit, with overhead inspection and close-up controls. "Ride along" follows a car round the lap in either view. Both share one clock, with the whole lap drawn as a speed trace to scrub through.
+- A scale model of the same circuit, at any hour of the race.
 - Lap model per class built from grip, downforce, power, drag and braking along an illustrative driving line, so top speeds and corner speeds are close to real figures (`npm run lap:table` prints them). It is a model, not telemetry.
 - Responsive layout, accessible HTML alternatives for component and corner selection, WebGL fallback, source notes and asset provenance.
 - Data-integrity tests and GitHub Actions build / lint / test checks.
@@ -76,27 +79,25 @@ The engineering layer has car-specific architecture notes, individual component 
 
 Race-entry liveries and team-verified internals remain outstanding. The repository contains no third-party car meshes. See [the asset register](docs/ASSET-REGISTER.md) for candidate sources and the validation gate.
 
-The circuit now uses IGN orthorectified aerial imagery, RGE ALTI ground elevation and 15,950 BD TOPO building footprints. Terrain uses true vertical scale by default; the optional 3× view is labelled. The profile spans approximately 45–83 m NGF-IGN69. Ground is not surveyed pavement or bridge-deck height, and footprint extrusions are not textured architectural reconstructions. Unknown building heights stay flat. The aerial mosaic's capture date is unverified; it is not live satellite imagery. The lap animation remains illustrative. See [circuit data and precision](docs/CIRCUIT-DATA.md).
+The circuit is built from IGN's LiDAR HD scan and aerial photographs: ground, road, rails, trees and roofs are measured, walls and windows are drawn. The scan leaves bridge decks out, so where the lap crosses another road its surface is carried across from both sides. Temporary race buildings appear only if they stood on the day of the scan. The aerial mosaic's capture date is unverified; it is not live satellite imagery. The lap animation is a model, not telemetry. See [circuit data and precision](docs/CIRCUIT-DATA.md).
 
 ## Experience and rendering
 
-- A home page lit for any hour of the race. One scene is rendered light by light in Blender (`tools/hero`) and mixed in the browser, so the sun, floodlights and headlamps change smoothly from 16:00 to 16:00. The same clock lights the map, the scale model and the car stills.
-- Aerial lap: a chase camera over IGN imagery follows 3D car studies drawn inside the map at real speed from the start line, with brake lights, headlight beams and a lit circuit after dark.
-- One interface system across every page: Saira and Geist, class-coloured number plates, one set of buttons and toggles, and red as the only action colour.
-- All 18 cars are written as Python and built headless in Blender (`tools/blender`, `npm run models:build`): a smooth body with real openings cut through it, a cabin, and a full set of parts underneath. Each car ships as four compressed meshes, so opening a page loads the exterior and cabin (about 1 MB) and the rest (about 2 MB) arrives when the car is first opened up.
-- Consistent car stills: every car family and race entry is rendered from the built-in models in the same studio (`scripts/study-renders`), with lamps-on night versions.
-- An explicit Start 3D viewer control on the home page and for the creator-hosted exteriors; only the selected model loads.
+- A race film on the home page: nine shots of the site's own cars at real places on the scanned circuit, from the start to the flag, rendered in Blender (`tools/film`). It plays round and round and carries the site's clock with it; dragging the clock winds the film. The same clock lights the map, the scale model and the cars.
+- Aerial lap: a chase camera over IGN imagery follows the site's own cars drawn inside the map at real speed from the start line, with brake lights, headlight beams and a lit circuit after dark.
+- One interface system across every page: pictures and type first, plain controls, Saira and Geist, and red, blue and orange kept for the three classes.
+- All 18 cars are written as Python and built headless in Blender (`tools/blender`, `npm run models:build`): a smooth body with real openings cut through it, a cabin, and a full set of parts underneath. Each car ships as four compressed meshes, so opening a page loads the exterior and cabin (about 0.6 MB) and the rest (about 0.9 MB) arrives when the car is first opened up.
+- Consistent car stills: every car family and race entry is path-traced from the built-in models in the same studio (`tools/film/portraits.py`), from the front, from the side and as a wide portrait.
+- No 3D model loads on the home page until someone asks to turn a car around; creator-hosted exteriors wait for a click as well.
 - Stable exterior camera framing, fullscreen, fit/reset/zoom controls and optional turntable. Local engineering views also offer day/night modes.
 - Physical lighting and verified model-bound corrections for the hosted exteriors. Standard textures load first; High detail enables HD textures and richer lighting effects.
 - Shareable catalog search, class filters, entry/model views and sorting.
 - Accessible system controls, mobile layouts and clear separation of engineering tools from creator-hosted exterior viewers.
 - Lazy-loaded routes, viewers and hidden engineering assemblies; idle scenes use demand frames and rendering pauses outside the viewport and in hidden tabs. Production builds enforce a 120 KiB gzip startup-JavaScript budget.
 
-The performance pass reduced initial JavaScript from 757 kB to 315 kB decoded (222 kB to 98 kB gzip). Models and circuit data no longer start downloading on the initial homepage. Responsive posters reduce phone/card image downloads while retaining the original desktop hero. See [performance measurements and verification limits](docs/PERFORMANCE.md).
+The circuit's heavy work is done ahead of time by a Rust tool, so the browser receives columns of numbers it can hand to the graphics card. See [performance](docs/PERFORMANCE.md) for measurements.
 
-The driving study now loads a 785 kB Rust-prepared building mesh instead of parsing 14 MB of building GeoJSON and extruding it in the browser. See [the Rust preparation pipeline and benchmarks](docs/RUST-PERFORMANCE.md). Normal `npm` development/build commands require no Rust toolchain; regenerating the prepared assets uses `npm run mesh:build` after installing Rust.
-
-`npm test` covers catalogue/entry integrity, complete exterior metadata, reference provenance, model-bound material recipes, hybrid-system visibility, and the size, dimensions, parts and materials of all 18 car models, plus coordinate round-trips, measured elevation, missing-data handling, building sources and terrain manifest checks.
+`npm test` covers catalogue/entry integrity, complete exterior metadata, reference provenance, model-bound material recipes, hybrid-system visibility, and the size, dimensions, parts and materials of all 18 car models, plus coordinate round-trips, measured heights, missing data and the packed circuit model.
 
 To refresh the public exterior metadata snapshot without downloading any mesh files:
 
@@ -108,13 +109,14 @@ The car explorer opens on this project's own model in the chosen entry's colours
 
 The pit lane is a separate OpenStreetMap snapshot, refreshed with `node scripts/fetch-circuit-pitlane.mjs`. Its six connected ways retain all original vertices and real main-track junctions. The approximately 1.20 km figure includes the full entry and exit approaches. See [pit-lane provenance](docs/PITLANE-DATA.md).
 
-To reproduce the local public IGN geography snapshot and terrain tiles:
+To build the circuit again from IGN's public data (about 1.6 GB to download, needs Rust):
 
 ```sh
-node scripts/fetch-circuit-context.mjs
+npm run twin:fetch
+npm run twin:build
 ```
 
-This fetches the public sources recorded in the context and manifest. It requires network access and can take time; cached source responses are reused. After refreshing sources, regenerate the prepared driving-study geometry with `npm run mesh:build`. The full building layer is loaded by the map worker when Buildings is enabled; the driving study loads its prepared mesh only when opened. The MapLibre worker is bundled explicitly for both development and production.
+[tools/circuit-twin](tools/circuit-twin/README.md) explains the steps.
 
 ## Sources and licensing
 
@@ -124,6 +126,7 @@ This fetches the public sources recorded in the context and manifest. It require
 - [Oreca 07 media kit](https://www.oreca.com/wp-content/uploads/2017/04/ORECA07_MediaKit_EN.pdf)
 - [ACO circuit guide](https://www.24h-lemans.com/fr/actualites/virage-apres-virage-on-vous-decrypte-le-circuit-des-24-heures-du-mans-60667)
 - [track-atlas](https://github.com/tobi/track-atlas) and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
-- © [IGN Géoplateforme](https://geoservices.ign.fr): BD ORTHO, RGE ALTI, BD TOPO and Plan IGN, [Open Licence 2.0](https://github.com/etalab/licence-ouverte/blob/master/LO.md).
+- [Poly Haven](https://polyhaven.com): trees and ground textures, CC0.
+- © [IGN Géoplateforme](https://geoservices.ign.fr): LiDAR HD, BD ORTHO, BD TOPO, BD Forêt, RGE ALTI and Plan IGN, [Open Licence 2.0](https://github.com/etalab/licence-ouverte/blob/master/LO.md).
 
 Original code is MIT. The OSM track outline and IGN geography retain their separate data licences: [attribution](docs/TRACK-ATTRIBUTION.md). Creator-hosted models retain their own rights and are embedded, not redistributed. Brand and vehicle names identify the subjects; this project is not affiliated with the ACO, FIA WEC, manufacturers or teams.

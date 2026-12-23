@@ -44,13 +44,12 @@ export function raceHourInLeMans(date = new Date()) {
   return (part("hour") + part("minute") / 60 - RACE_START + 24) % 24;
 }
 
-export const phaseInLeMans = (date = new Date()): Phase => phaseOf(raceHourInLeMans(date));
-
 const browser = typeof window !== "undefined";
 let hour = browser ? raceHourInLeMans() : 0;
 let phase: Phase = phaseOf(hour);
-let running = false;
 let frame = 0;
+/** When someone last moved the clock themselves, and whether they ever have. */
+let hand = -Infinity;
 const listeners = new Set<() => void>();
 const reduced = () => browser && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -79,16 +78,28 @@ function put(next: number) {
 function stop() {
   cancelAnimationFrame(frame);
   frame = 0;
-  running = false;
 }
 
 export const raceHour = () => hour;
 export const currentPhase = () => phase;
+export const handAt = () => hand;
 
 /** Moves the clock at once, as when it is dragged. */
 export function setRaceHour(next: number) {
   stop();
+  hand = performance.now();
   put(next);
+}
+
+/** The clock carried by something that plays: the film. */
+export const driveRaceHour = (next: number) => {
+  if (!frame) put(next);
+};
+
+/** What played has gone. Unless someone chose the hour, it is that of Le Mans again. */
+export function releaseRaceHour() {
+  stop();
+  if (hand === -Infinity) put(raceHourInLeMans());
 }
 
 /** Runs the clock to an hour, so the light travels there instead of cutting. */
@@ -96,37 +107,31 @@ export function goToRaceHour(next: number) {
   stop();
   const from = hour,
     distance = next - from;
+  hand = performance.now();
   if (reduced() || Math.abs(distance) < 0.02) return put(next);
   const time = 900 + Math.min(1, Math.abs(distance) / 12) * 1500;
   const start = performance.now();
   const tick = (now: number) => {
     const t = Math.min(1, (now - start) / time);
+    hand = now;
     put(from + distance * (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2));
     frame = t < 1 ? requestAnimationFrame(tick) : 0;
   };
   frame = requestAnimationFrame(tick);
 }
 
-/** By day the clock goes to whichever end of the race is nearer. */
-export const setPhase = (next: Phase) =>
-  goToRaceHour(next === "day" && hour > 12 ? 20 : phaseInfo[next].hour);
-
-/** Runs the whole race in a little under a minute, from wherever it is. */
-export function runRace(on: boolean) {
+/** Lets the hours run by, day into night and round again, until someone sets
+ * the clock or `false` stops it. */
+export function cycleRace(on: boolean) {
   stop();
-  if (!on) return listeners.forEach((listener) => listener());
-  running = true;
-  if (hour >= 23.98) hour = 0;
+  if (!on || reduced()) return;
   let last = performance.now();
   const tick = (now: number) => {
-    const next = hour + (Math.min(100, now - last) / 1000) * 0.48;
+    put((hour + (Math.min(100, now - last) / 1000) * 0.48) % 24);
     last = now;
-    if (next >= 24) running = false;
-    put(next);
-    frame = running ? requestAnimationFrame(tick) : 0;
+    frame = requestAnimationFrame(tick);
   };
   frame = requestAnimationFrame(tick);
-  listeners.forEach((listener) => listener());
 }
 
 export function onRaceHour(listener: () => void) {
@@ -143,6 +148,4 @@ export const usePhase = () =>
 /** The hour, to the minute: for text, not for drawing. */
 export const useRaceMinute = () =>
   useSyncExternalStore(onRaceHour, () => Math.round(hour * 60) / 60, () => 0);
-export const useRaceRunning = () =>
-  useSyncExternalStore(onRaceHour, () => running, () => false);
 export { wallClock };

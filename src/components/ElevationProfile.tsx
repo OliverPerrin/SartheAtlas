@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { Corner, TrackGeo } from "../data/trackGeo.ts";
+import { acrossBridges } from "../data/trackGeo.ts";
 import { sections } from "../data/track.ts";
 import "./ElevationProfile.css";
 
@@ -103,10 +104,13 @@ export default function ElevationProfile({
           (index === 0 || sample.fraction >= sampled[index - 1].fraction),
       );
     const aligned = track.elevations?.length === track.points.length;
+    const road = validContext
+      ? acrossBridges(sampled.map((sample) => sample.elevation))
+      : [];
     const samples = validContext
-      ? sampled.map((sample) => ({
+      ? sampled.map((sample, index) => ({
           distance: sample.fraction * track.length,
-          height: sample.elevation,
+          height: road[index],
         }))
       : track.points.map((_, index) => ({
           distance: track.cum[index],
@@ -199,8 +203,8 @@ export default function ElevationProfile({
   const height = 226;
   const plotWidth = Math.max(1, width - padding.left - padding.right);
   const plotHeight = height - padding.top - padding.bottom;
-  const lower = profile.min === null ? 0 : Math.floor(profile.min / 5) * 5 - 5;
-  const upper = profile.max === null ? 10 : Math.ceil(profile.max / 5) * 5 + 5;
+  const lower = profile.min === null ? 0 : Math.floor(profile.min / 10) * 10;
+  const upper = profile.max === null ? 10 : Math.ceil(profile.max / 10) * 10;
   const X = (distance: number) =>
     padding.left + (distance / Math.max(1, track.length)) * plotWidth;
   const Y = (elevation: number) =>
@@ -213,7 +217,8 @@ export default function ElevationProfile({
           `${index ? "L" : "M"}${X(point.distance).toFixed(2)},${Y(point.height).toFixed(2)}`,
       )
       .join(" ");
-  const axisSteps = Math.max(2, Math.min(7, Math.floor(plotWidth / 125)));
+  // Whole kilometres, as many as fit.
+  const kilometres = [1, 2, 4, 8].find((step) => (step * 1000 * plotWidth) / Math.max(1, track.length) > 70) ?? 8;
   const pointFraction = (event: React.PointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     return clampFraction(
@@ -304,8 +309,8 @@ export default function ElevationProfile({
             >
               <defs>
                 <linearGradient id={`${uid}-fill`} x1="0" y1="0" x2="0" y2="1">
-                  <stop stopColor="#7298b6" stopOpacity=".22" />
-                  <stop offset="1" stopColor="#7298b6" stopOpacity=".02" />
+                  <stop stopColor="#f3f1ea" stopOpacity=".16" />
+                  <stop offset="1" stopColor="#f3f1ea" stopOpacity="0" />
                 </linearGradient>
                 <clipPath id={`${uid}-clip`}>
                   <rect
@@ -316,8 +321,8 @@ export default function ElevationProfile({
                   />
                 </clipPath>
               </defs>
-              {Array.from({ length: 5 }, (_, index) => {
-                const elevation = lower + ((upper - lower) * index) / 4;
+              {Array.from({ length: Math.round((upper - lower) / 10) + 1 }, (_, index) => {
+                const elevation = lower + index * 10;
                 return (
                   <g key={index}>
                     <line
@@ -338,23 +343,17 @@ export default function ElevationProfile({
                   </g>
                 );
               })}
-              {Array.from({ length: axisSteps + 1 }, (_, index) => {
-                const distance = (track.length * index) / axisSteps;
+              {Array.from({ length: Math.floor(track.length / 1000 / kilometres) + 1 }, (_, index) => {
+                const distance = index * kilometres * 1000;
                 return (
                   <text
                     key={index}
                     className="elevation-axis"
                     x={X(distance)}
                     y={height - 17}
-                    textAnchor={
-                      index === 0
-                        ? "start"
-                        : index === axisSteps
-                          ? "end"
-                          : "middle"
-                    }
+                    textAnchor={index ? "middle" : "start"}
                   >
-                    {(distance / 1000).toFixed(1)} km
+                    {distance / 1000} km
                   </text>
                 );
               })}
@@ -471,8 +470,8 @@ export default function ElevationProfile({
         {effectiveSource?.sampleSpacingMetres
           ? ` · samples every ~${Math.round(effectiveSource.sampleSpacingMetres)} m`
           : ""}
-        . Ground-model heights may differ from the road surface or bridge decks.
-        Axes are independently scaled for readability.
+        . Heights are of the ground, carried level across the bridges the survey
+        leaves out. The graph exaggerates them to make the hills visible.
         {available && profile.missing > 0
           ? ` ${profile.missing} missing samples; gaps remain visible.`
           : ""}

@@ -277,15 +277,17 @@ def stand(groups, spec):
         copies = []
         for s in spec["axles"]:
             for side in (1, -1):
-                p, n = g["p"].copy(), g["n"].copy()
+                p, n, uv = g["p"].copy(), g["n"].copy(), g["uv"]
                 i = g["i"]
                 if side < 0:
                     # Mirrored, as a left-hand wheel is.
                     p[:, 2] *= -1
                     n[:, 2] *= -1
                     i = i[:, ::-1]
+                    if name == "sidewall":  # so the maker's name still reads
+                        uv = np.stack([1 - uv[:, 0], uv[:, 1]], 1)
                 p += np.array([x0 - s, spec["wheel"][0], side * spec["wheel"][1]], np.float32)
-                copies.append({"p": p, "n": n, "uv": g["uv"], "i": i})
+                copies.append({"p": p, "n": n, "uv": uv, "i": i})
         base = np.cumsum([0] + [len(c["p"]) for c in copies])
         out[part, name] = {k: np.concatenate([c[k] for c in copies]) for k in ("p", "n", "uv")}
         out[part, name]["i"] = np.concatenate([c["i"] + b for c, b in zip(copies, base)])

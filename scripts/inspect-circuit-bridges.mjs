@@ -9,6 +9,9 @@ const dataDir = fileURLToPath(new URL("../public/data/", import.meta.url));
 const context = JSON.parse(
   await readFile(`${dataDir}circuit-context.json`, "utf8"),
 );
+const outline = JSON.parse(
+  await readFile(`${dataDir}sarthe.geojson`, "utf8"),
+).features.find((f) => f.properties.role === "outline").geometry.coordinates;
 const sourceLayer = "ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES.MNS";
 const zoom = 17,
   span = 180 / 2 ** zoom,
@@ -52,7 +55,7 @@ const k = Math.cos((context.origin[1] * Math.PI) / 180),
 for (const location of positions) {
   let index = 0,
     best = Infinity;
-  context.elevation.trackCoordinates.forEach((p, i) => {
+  outline.forEach((p, i) => {
     const distance = Math.hypot(
       (p[0] - location.coordinate[0]) * k * metresPerDegree,
       (p[1] - location.coordinate[1]) * metresPerDegree,
@@ -141,7 +144,7 @@ for (const location of positions) {
     });
   }
   for (let i = index - 2; i <= index + 2; i++) {
-    const [lng, lat] = context.elevation.trackCoordinates[i],
+    const [lng, lat] = outline[i],
       x = Math.floor((lng + 180) / span),
       y = Math.floor((90 - lat) / span),
       key = `${x}/${y}`;

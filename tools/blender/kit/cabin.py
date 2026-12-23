@@ -160,10 +160,11 @@ def body_in_white(c, spec, front, main, half):
     # The rear wall closes the cabin off from the fuel cell, or the gearbox.
     rear = main - 0.12 if nosed else l["layout"]["fuelX"] + 0.19
     back = min(rear, main - 0.07)
-    deep = 0.33 if l["engine"]["position"] == "front-mid" and not l["layout"]["rearTransaxle"] else 0.23
+    # A gearbox bolted to a front engine needs a tall tunnel round it.
+    boxed = l["engine"]["position"] == "front-mid" and not l["layout"]["rearTransaxle"]
     # The footwell narrows ahead of the wheel arch, which needs the room.
     arch = min(front, c.front - 0.46)
-    foot = half if front - arch < 0.02 else min(half, 0.56)
+    foot = half if front - arch < 0.02 else min(half, 0.5)
     k.box(((arch + back) / 2, fy, 0), (arch - back, 0.012, half * 2 + 0.1), paint, bevel=0.003)
     if foot < half:
         k.box(((front + arch) / 2, fy, 0), (front - arch, 0.012, foot * 2), paint, bevel=0.003)
@@ -176,10 +177,12 @@ def body_in_white(c, spec, front, main, half):
             k.box((x, fy + 0.008, s * foot * 0.55), ((front - back) / 7 * 0.7, 0.008, foot * 0.5), paint, bevel=0.003)
     for s in (1, -1):
         k.box(((arch + back) / 2 - 0.05, fy + 0.05, s * (half + 0.065)), (arch - back - 0.1, 0.13, 0.1), paint, bevel=0.018, segments=3)
-    k.loft([[(x, fy + 0.004 + v, u) for u, v in [(-w, 0), (-w * 0.82, h * 0.86), (-w * 0.5, h), (w * 0.5, h), (w * 0.82, h * 0.86), (w, 0)]] for x, w, h in ((front, 0.175, deep), (front - 0.34, 0.14, deep * 0.9), (front - 0.75, 0.125, 0.19), (back, 0.125, 0.19))], paint, caps=False, closed_ring=False)
+    tunnel = ((front, 0.222, 0.47), (front - 0.34, 0.165, 0.37), (front - 0.62, 0.15, 0.27)) if boxed else ((front, 0.175, 0.23), (front - 0.34, 0.14, 0.207)) if not l["layout"]["rearTransaxle"] else ((front, 0.175, 0.25), (front - 0.34, 0.14, 0.245), (back + 0.3, 0.13, 0.242))
+    k.loft([[(x, fy + 0.004 + v, u) for u, v in [(-w, 0), (-w * 0.82, h * 0.86), (-w * 0.5, h), (w * 0.5, h), (w * 0.82, h * 0.86), (w, 0)]] for x, w, h in (*tunnel, (front - (0.88 if boxed else 0.75), 0.125, 0.19), (back, 0.125, 0.19))], paint, caps=False, closed_ring=False)
     # Front firewall and the wall behind the seats, with grommets and seams.
     top = min(0.76, c.top(front, 0.3) - 0.05)
-    k.plate([(-foot * 0.96, fy), (foot * 0.96, fy), (foot * 0.9, top - 0.1), (foot * 0.6, top), (-foot * 0.6, top), (-foot * 0.9, top - 0.1)], "front", front, 0.008, paint)
+    edge = foot + 0.004 if foot < half else foot * 0.95
+    k.plate([(-edge, fy), (edge, fy), (edge, top - 0.1), (edge * 0.66, top), (-edge * 0.66, top), (-edge, top - 0.1)], "front", front, 0.008, paint)
     hb = min(0.78, c.top(rear, 0.4) - 0.1)
     k.plate([(-half * 0.98, fy), (half * 0.98, fy), (half * 0.98, hb - 0.06), (half * 0.86, hb), (-half * 0.86, hb), (-half * 0.98, hb - 0.06)], "front", rear, 0.008, "carbon")
     for z, y in ((0.3, 0.52), (-0.28, 0.56), (0.12, 0.6)):
@@ -225,11 +228,18 @@ def monocoque(c, spec):
 
     with part(k, "chassis"):
         mid = (min(front, c.front - 0.2) + cowl) / 2
-        st = [closed(front, slim, 0.105, 0.48)]
-        if front > c.front:
-            st.append(closed(c.front - 0.2, slim + 0.004, 0.09, 0.5))
-        st += [closed(mid, (slim + wide) / 2 + 0.03, 0.08, 0.62), closed(cowl + 0.02, wide, 0.07, 0.7)]
-        k.loft(st, "carbon", sub=4)
+        # A shell, open towards the driver, so the pedals can be seen in it.
+        def well(inset):
+            st = [closed(front - inset, slim - inset, 0.105 + inset, 0.48 - inset)]
+            if front > c.front:
+                st.append(closed(c.front - 0.2, slim + 0.004 - inset, 0.09 + inset, 0.5 - inset))
+            st += [closed(mid, (slim + wide) / 2 + 0.03 - inset, 0.08 + inset, 0.62 - inset), closed(cowl + 0.02, wide - inset, 0.07 + inset, 0.7 - inset)]
+            st = np.array(st)
+            if inset:
+                st[:, :, 1] = np.minimum(st[:, :, 1], np.array(well(0)[::4])[:, :, 1].max(1)[:, None] - inset)
+            return list(np.stack([catmull(st[:, i], 4) for i in range(st.shape[1])], 1))
+
+        k.loft(well(0.018) + well(0)[::-1], "carbon", angle=30)
         # Open section: thick side walls up to the door sill, on past the fuel bay.
         sill = spec.get("sill", 0.55)
         lid = lambda x, y, w=wide: min([y] + [c.top(x, w + d) - 0.04 for d in (0, 0.02) if c.top(x, w + d) > 0.45])
@@ -356,7 +366,10 @@ def seat(c, spec):
         # Cushions stand off the shell.
         for u0, u1, w, h in ((0.05, 0.2, 0.115, 0.026), (0.23, 0.38, 0.125, 0.026), (high - 0.15, high - 0.03, 0.1, 0.045)):
             p = (along(u0) + along(u1)) / 2 + off * h * 0.6
-            k.box((p[0], p[1], z), (h, u1 - u0, w * 2), "fabric", bevel=0.011, segments=3, rot=(0, 0, lean))
+            for i in range(3):
+                at = p + up * (u1 - u0) * (i - 1) / 3
+                k.box((at[0], at[1], z), (h, (u1 - u0) / 3 - 0.002, w * 2), "fabric", bevel=0.011, segments=3, rot=(0, 0, lean))
+            k.box((p[0], p[1], z), (h - 0.012, u1 - u0 - 0.008, w * 2 - 0.008), "fabric", bevel=0.005, rot=(0, 0, lean))
         for s in (1, -1):
             if not proto:
                 p = along(high - 0.09) + off * 0.12
@@ -368,7 +381,12 @@ def seat(c, spec):
             k.box((p[0], p[1], z + s * 0.163), (0.2, 0.07, 0.016), "fabric", bevel=0.007, rot=(0, 0, g))
         a, b = np.array((hx + 0.06, y0 + 0.075)), np.array((hx + 0.33, y0 + 0.16 + knee * 0.9))
         p, g = (a + b) / 2, math.degrees(math.atan2(*(b - a)[::-1]))
-        k.box((p[0], p[1], z), (0.24, 0.024, 0.23), "fabric", bevel=0.01, rot=(0, 0, g))
+        # The thigh pad, stitched into four rolls.
+        run = np.linalg.norm(b - a) * 0.88
+        for i in range(4):
+            at = a + (b - a) * (0.06 + 0.88 * (i + 0.5) / 4)
+            k.box((at[0], at[1], z), (run / 4 - 0.002, 0.03, 0.23), "fabric", bevel=0.011, segments=3, rot=(0, 0, g))
+        k.box((p[0], p[1], z), (run - 0.01, 0.018, 0.222), "fabric", bevel=0.006, rot=(0, 0, g))
         if not proto:
             # Side brackets on their rails.
             for s in (1, -1):
@@ -439,7 +457,7 @@ def wheel(c, spec):
             grip = [(s * 0.098, 0.05), (s * w, 0.078), (s * (w + 0.012), 0.03), (s * (w + 0.008), -0.03), (s * (w - 0.012), -0.082), (s * 0.075, -0.07)]
             if round_top:
                 grip = [(s * 0.02, h + 0.045), (s * 0.09, h + 0.028), (s * w, 0.05), (s * (w + 0.008), 0.0), (s * (w - 0.005), -0.06), (s * 0.075, -0.1)]
-            k.tube([at(u, v) for u, v in grip], [0.012, 0.0155, 0.0165, 0.0165, 0.0155, 0.012], "suede", n=14, squash=1.15)
+            k.tube([at(u, v) for u, v in grip], [0.012, 0.0155, 0.0165, 0.0165, 0.0155, 0.012], "suede", n=18, per=14, squash=1.15)
             # Shift and clutch paddles behind the rim.
             for v, m, dd in ((0.026, "carbon", -0.034), (-0.038, "carbon", -0.044)):
                 k.plate(sh.rounded([(s * 0.05, v - 0.012), (s * 0.13, v - 0.022), (s * 0.145, v + 0.004), (s * 0.13, v + 0.026), (s * 0.05, v + 0.012)], 0.006), "front", -dd, 0.004, m)
@@ -587,8 +605,9 @@ def boxes_gt(c, spec):
         dx, dy, dz = q["dash"]
         k.hose([(dx + 0.04, dy - 0.2, -zs * 0.175), (dx - 0.12, y + 0.24, -zs * 0.16), (x + 0.2, y + 0.2, -zs * 0.12), (x - 0.06, y + 0.24, -zs * 0.11), (x - 0.17, y + 0.5, -zs * 0.1), (x - 0.15, y + 0.72, zs * 0.12)], 0.025, "rubber", ribs=0.012, n=12)
         # Brake bias and roll-bar levers on the tunnel.
+        top = y + (0.23 if c.lay["layout"]["rearTransaxle"] else 0.18)
         for i, m in enumerate(("anodised_red", "anodised_blue")):
-            k.lathe([(0, 0), (0, 0.019), (0.012, 0.019), (0.014, 0.015), (0.014, 0)], (x + 0.3 + i * 0.07, y + 0.19, zs * 0.03), (0, 1, 0), m, n=20)
+            k.lathe([(0, 0), (0, 0.019), (0.012, 0.019), (0.014, 0.015), (0.014, 0)], (x + 0.3 + i * 0.07, top, zs * 0.03), (0, 1, 0), m, n=20)
 
 
 def door_net(c, spec):

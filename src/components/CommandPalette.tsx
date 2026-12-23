@@ -233,7 +233,7 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
                   onClick={() => choose(item)}
                 >
                   {item.image ? (
-                    <StudyImage car={item.image} alt="" />
+                    <StudyImage side car={item.image} alt="" />
                   ) : item.badge ? (
                     <b className={`plate small${item.color ? "" : " corner"}`}>{item.badge}</b>
                   ) : (

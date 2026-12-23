@@ -37,7 +37,7 @@
   padding: 0 5px;
 }
 .explorer .plate {
-  background: var(--panel-cls);
+  --cls: var(--panel-cls);
 }
 
 /* ---------- The garage ---------- */
@@ -50,46 +50,41 @@
   position: relative;
   display: grid;
   align-content: start;
-  gap: 2px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line2) transparent;
 }
 .garage li {
-  border-radius: 10px;
+  border-bottom: 1px solid var(--line);
 }
-.garage li.on {
-  background: rgba(255, 255, 255, 0.08);
+.garage li:last-child {
+  border: 0;
 }
 .garage-car {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
+  grid-template-columns: 96px minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   width: 100%;
-  padding: 6px;
-  border-radius: 10px;
+  padding: 13px 4px;
   text-align: left;
-  font: 600 15px/1.15 var(--wide);
-  color: color-mix(in srgb, var(--text) 82%, transparent);
-  transition: background-color 0.15s;
+  font: 500 15px/1.15 var(--wide);
+  color: var(--muted);
+  transition: color 0.2s;
 }
 .garage-car:hover {
-  background: rgba(255, 255, 255, 0.06);
   color: var(--text);
 }
 .garage li.on .garage-car {
   color: #fff;
 }
 .garage-car .study-image {
-  border-radius: 7px;
+  opacity: 0.6;
+  transition: opacity 0.25s;
 }
-.garage-car .study-image img {
-  scale: 1.3;
-  transition: scale 0.5s var(--ease);
-}
-.garage-car:hover .study-image img {
-  scale: 1.42;
+.garage-car:hover .study-image,
+.garage li.on .study-image {
+  opacity: 1;
 }
 .garage-car > span:last-child {
   display: grid;
@@ -102,21 +97,20 @@
 .garage-numbers {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  padding: 4px 8px 10px;
+  gap: 2px 18px;
+  padding: 0 4px 12px;
 }
 .garage-numbers .plate {
-  padding: 0 5px;
-  background: rgba(255, 255, 255, 0.13);
-  color: rgba(255, 255, 255, 0.82);
-  transition: background-color 0.15s;
+  min-height: 30px;
+  padding: 0;
+  color: var(--dim);
+  transition: color 0.15s;
 }
-.garage-numbers .plate:hover {
-  background: rgba(255, 255, 255, 0.26);
+.garage-numbers .plate:is(:hover, [aria-pressed="true"]) {
+  color: var(--text);
 }
-.garage-numbers .plate[aria-pressed="true"] {
-  background: var(--panel-cls);
-  color: #fff;
+.garage-numbers .plate:not([aria-pressed="true"])::before {
+  background: var(--line2);
 }
 
 /* ---------- The stage ---------- */
@@ -169,17 +163,13 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  font: 700 clamp(26px, 2.5vw, 40px) / 1.02 var(--wide);
-  font-stretch: 104%;
+  font: 600 clamp(26px, 2.5vw, 40px) / 1.02 var(--wide);
   letter-spacing: -0.03em;
   text-shadow: 0 2px 20px rgba(0, 0, 0, 0.6);
 }
 .stage-title h1 .plate {
-  min-width: 50px;
-  height: 36px;
-  font-size: 26px;
-  letter-spacing: 0;
-  text-shadow: none;
+  gap: 0.36em;
+  font-size: inherit;
 }
 .stage-title p {
   font: 500 14.5px/1.4 var(--wide);
@@ -213,11 +203,28 @@
   bottom: 74px;
   translate: -50% 0;
   padding: 9px 12px;
-  border-radius: 8px;
+  border-radius: var(--r-ctl);
   background: #fff;
   color: #0a0a0c;
-  font: 600 14px/1 var(--wide);
+  font: 500 14px/1 var(--wide);
   pointer-events: none;
+}
+.still-note {
+  position: absolute;
+  left: 22px;
+  bottom: 84px;
+  padding: 6px 10px;
+  border-radius: var(--r-ctl);
+  background: rgba(6, 7, 10, 0.66);
+  color: rgba(255, 255, 255, 0.86);
+  font: 500 13px/1.3 var(--wide);
+  pointer-events: none;
+  animation: still-in 0.6s 0.5s backwards;
+}
+@keyframes still-in {
+  from {
+    opacity: 0;
+  }
 }
 .legend {
   position: absolute;
@@ -226,8 +233,8 @@
   display: grid;
   gap: 8px;
   padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(12, 13, 18, 0.86);
+  border-radius: var(--r-ctl);
+  background: var(--glass);
   font: 500 13.5px/1.2 var(--wide);
 }
 .legend span {
@@ -252,8 +259,8 @@
   max-width: calc(100% - 28px);
   margin-bottom: 14px;
   padding: 4px;
-  border-radius: 12px;
-  background: rgba(12, 13, 18, 0.86);
+  border-radius: var(--r-ctl);
+  background: var(--glass);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
   overflow-x: auto;
@@ -277,8 +284,8 @@
   flex-shrink: 0;
   height: 34px;
   padding: 0 11px;
-  border-radius: 8px;
-  font: 600 13.5px/1 var(--wide);
+  border-radius: var(--r-ctl);
+  font: 500 13.5px/1 var(--wide);
   color: rgba(255, 255, 255, 0.76);
   white-space: nowrap;
   transition:
@@ -291,8 +298,8 @@
   color: #fff;
 }
 .views button[aria-pressed="true"] {
-  background: #fff;
-  color: #0a0a0c;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
 }
 
 /* ---------- Under the car ---------- */
@@ -364,7 +371,7 @@
   translate: -50% 0;
   height: 48px;
   padding: 28px 8px 0;
-  font: 600 13.5px/1.2 var(--wide);
+  font: 500 13.5px/1.2 var(--wide);
   color: var(--muted);
   white-space: nowrap;
   transition: color 0.15s;
@@ -433,7 +440,7 @@
 }
 .teardown-caption strong {
   display: block;
-  font: 600 15px/1.35 var(--wide);
+  font: 500 15px/1.35 var(--wide);
   color: var(--text);
 }
 .teardown-bar.build {
@@ -529,7 +536,7 @@
   scrollbar-color: var(--line2) transparent;
 }
 .detail h2 {
-  font: 700 26px/1.08 var(--wide);
+  font: 600 26px/1.08 var(--wide);
   letter-spacing: -0.02em;
 }
 .detail h2 + .kicker {
@@ -566,7 +573,7 @@
 }
 .parts h3 {
   padding-bottom: 6px;
-  font: 600 13px/1.3 var(--wide);
+  font: 500 13px/1.3 var(--wide);
   color: var(--muted);
 }
 .parts button {
@@ -577,7 +584,7 @@
   min-height: 42px;
   padding: 0;
   border-top: 1px solid var(--line);
-  font: 600 15px/1.2 var(--wide);
+  font: 500 15px/1.2 var(--wide);
   text-align: left;
   transition: padding 0.25s var(--ease);
 }
@@ -625,7 +632,7 @@
   align-items: center;
   gap: 8px;
   margin-top: -6px;
-  font: 600 13.5px/1.2 var(--wide);
+  font: 500 13.5px/1.2 var(--wide);
 }
 .rule-badge i {
   width: 11px;
@@ -656,12 +663,11 @@
 .note {
   display: grid;
   gap: 8px;
-  padding: 16px 18px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
+  padding: 2px 0 2px 16px;
+  border-left: 1px solid var(--line2);
 }
 .note > span {
-  font: 600 15px/1.3 var(--wide);
+  font: 500 15px/1.3 var(--wide);
 }
 .note ul {
   display: grid;
@@ -673,7 +679,7 @@
   color: #cfcec8;
 }
 .note li::marker {
-  color: var(--cls);
+  color: var(--dim);
 }
 .crew {
   list-style: none;
@@ -694,8 +700,8 @@
 .crew li::before {
   content: counter(driver);
   width: 12px;
-  font: 700 15px/1 var(--display);
-  color: var(--cls);
+  font: 500 15px/1 var(--wide);
+  color: var(--dim);
 }
 .palette {
   display: flex;
@@ -708,7 +714,7 @@
 }
 .palette i {
   height: 48px;
-  border-radius: 8px;
+  border-radius: var(--r-ctl);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
 }
 .palette code {
@@ -722,19 +728,18 @@
 }
 .detail .engineering-detail h3,
 .engineering-car-summary h3 {
-  font: 700 18px/1.25 var(--wide);
+  font: 600 18px/1.25 var(--wide);
   letter-spacing: -0.01em;
 }
 .engineering-detail h4 {
   margin: 0;
-  font: 600 15px/1.3 var(--wide);
+  font: 500 15px/1.3 var(--wide);
 }
 .machinery-note {
   display: grid;
   gap: 8px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
+  padding: 2px 0 2px 16px;
+  border-left: 1px solid var(--line2);
 }
 .engineering-components {
   border-top: 1px solid var(--line);
@@ -749,7 +754,7 @@
 .engineering-components summary,
 .engineering-source-list summary {
   cursor: pointer;
-  font: 600 15px/1.35 var(--wide);
+  font: 500 15px/1.35 var(--wide);
 }
 .engineering-components summary small {
   margin-top: 3px;
@@ -758,16 +763,12 @@
 }
 /* Matches the numbered callouts on the 3D parts. */
 .engineering-components .part-index {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
+  display: inline-block;
+  min-width: 14px;
   margin-right: 10px;
-  border-radius: 4px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font: 700 13px/1 var(--display);
-  vertical-align: 1px;
+  color: var(--dim);
+  font: 500 15px/1 var(--wide);
+  font-variant-numeric: tabular-nums;
 }
 .engineering-components summary {
   list-style: none;
@@ -817,7 +818,7 @@
   margin-bottom: 20px;
 }
 .strip-head h2 {
-  font: 700 var(--t-h3) / 1.1 var(--wide);
+  font: 600 var(--t-h3) / 1.1 var(--wide);
   letter-spacing: -0.02em;
 }
 .strip {
@@ -843,14 +844,17 @@
   transition: scale 0.6s var(--ease);
 }
 .strip-card:hover img {
-  scale: 1.22;
+  scale: 1.04;
 }
-.strip-card[aria-pressed="true"] .study-image {
-  outline: 2px solid var(--panel-cls);
-  outline-offset: 3px;
+.strip-card:not([aria-pressed="true"]) .study-image {
+  opacity: 0.72;
+  transition: opacity 0.3s;
+}
+.strip-card:hover .study-image {
+  opacity: 1;
 }
 .strip-card strong {
-  font: 600 15px/1.2 var(--wide);
+  font: 500 15px/1.2 var(--wide);
 }
 .strip-crew {
   grid-column: 1 / -1;
@@ -961,11 +965,6 @@
     max-width: none;
     padding: 18px var(--gutter) 14px;
   }
-  .stage-title h1 .plate {
-    min-width: 44px;
-    height: 32px;
-    font-size: 23px;
-  }
   .stage-canvas {
     height: clamp(320px, 96vw, 520px);
   }
@@ -994,6 +993,10 @@
   .hover-chip,
   .legend {
     bottom: 64px;
+  }
+  .still-note {
+    left: 10px;
+    bottom: 72px;
   }
   .legend {
     left: 10px;

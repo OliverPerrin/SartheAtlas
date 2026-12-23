@@ -23,20 +23,20 @@ export function BuildDriver() {
 
 function zoneLabel(
   text: string,
-  color = "rgba(240, 214, 120, 0.92)",
-  weight = 700,
+  color = "rgba(243, 241, 234, 0.92)",
+  weight = 600,
 ) {
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d")!;
-  const font = `${weight} 64px 'Barlow Condensed', 'Arial Narrow', sans-serif`;
+  const font = `${weight} 56px Saira, 'Arial Narrow', sans-serif`;
   ctx.font = font;
-  const w = Math.ceil(ctx.measureText(text.toUpperCase()).width) + 24;
+  const w = Math.ceil(ctx.measureText(text).width) + 24;
   c.width = w;
   c.height = 84;
   ctx.font = font;
   ctx.fillStyle = color;
   ctx.textBaseline = "middle";
-  ctx.fillText(text.toUpperCase(), 12, 44);
+  ctx.fillText(text, 12, 44);
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
@@ -56,7 +56,7 @@ function Zone({ zone }: { zone: LayoutZone }) {
     const line = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(pts),
       new THREE.LineBasicMaterial({
-        color: "#d9b84f",
+        color: "#b9b6ad",
         transparent: true,
         opacity: 0.75,
       }),

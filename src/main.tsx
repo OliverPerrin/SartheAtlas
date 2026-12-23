@@ -1,11 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "./fonts/fonts.css";
 import "./index.css";
 import "./analytics.ts";
 import App from "./App.tsx";
-import { activateFontStyles } from "./data/fontLoading.ts";
-
-void activateFontStyles();
 
 const root = createRoot(document.getElementById("root")!);
 if (new URLSearchParams(location.search).has("lab")) {

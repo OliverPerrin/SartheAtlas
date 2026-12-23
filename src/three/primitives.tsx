@@ -61,7 +61,7 @@ export function Label({
   const { tex, aspect } = useMemo(() => {
     const c = document.createElement("canvas");
     const ctx = c.getContext("2d")!;
-    const font = "700 44px 'DM Sans', Arial, sans-serif";
+    const font = "700 44px Geist, Arial, sans-serif";
     ctx.font = font;
     const w = Math.ceil(ctx.measureText(text).width) + 40;
     c.width = w;

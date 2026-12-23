@@ -3,6 +3,8 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  /* Full-width strips are 100vw, which counts the scroll bar as well. */
+  overflow-x: clip;
 }
 #main {
   flex: 1;
@@ -16,7 +18,7 @@
   color: var(--bg);
   padding: 8px 14px;
   border-radius: var(--r-ctl);
-  font: 600 14px/1 var(--wide);
+  font: 500 14px/1 var(--wide);
 }
 .skip:focus {
   left: 8px;
@@ -46,7 +48,7 @@
   justify-items: center;
 }
 .empty h2 {
-  font: 700 24px/1.1 var(--wide);
+  font: 600 24px/1.1 var(--wide);
 }
 .empty p {
   color: var(--muted);
@@ -62,7 +64,7 @@
   padding: 20px;
 }
 .scene-error h3 {
-  font: 700 20px/1.2 var(--wide);
+  font: 600 20px/1.2 var(--wide);
   color: var(--text);
 }
 .scene-error .btn {

@@ -1,9 +1,5 @@
 .elevation-profile {
   scroll-margin-top: 80px;
-  padding: 28px;
-  box-shadow: inset 0 0 0 1px var(--line);
-  background: var(--panel);
-  border-radius: var(--radius);
   min-width: 0;
 }
 .elevation-heading {
@@ -14,8 +10,8 @@
   margin-bottom: 20px;
 }
 .elevation-heading h2 {
-  font: 700 var(--t-h3) / 1.1 var(--wide);
-  letter-spacing: -0.02em;
+  font: 600 var(--t-h2) / 1 var(--wide);
+  letter-spacing: -0.03em;
 }
 .elevation-stats {
   display: flex;
@@ -27,12 +23,12 @@
   gap: 7px;
 }
 .elevation-stats dt {
-  font: 600 var(--t-xs) / 1.3 var(--wide);
+  font: 500 var(--t-xs) / 1.3 var(--wide);
   color: var(--muted);
 }
 .elevation-stats dd {
   margin: 0;
-  font: 700 26px/1 var(--wide);
+  font: 600 26px/1 var(--wide);
   font-variant-numeric: tabular-nums;
 }
 .elevation-stats dd span {
@@ -57,7 +53,7 @@
   align-items: baseline;
   gap: 16px;
   flex-wrap: wrap;
-  font: 600 var(--t-sm) / 1.3 var(--wide);
+  font: 500 var(--t-sm) / 1.3 var(--wide);
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
@@ -81,19 +77,17 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font: 700 var(--t-sm) / 1 var(--wide);
+  font: 600 var(--t-sm) / 1 var(--wide);
 }
 .elevation-section::before {
   content: "";
-  width: 4px;
+  width: 3px;
   height: 14px;
-  border-radius: 1px;
   background: var(--sec, var(--muted));
 }
 .elevation-grid-line {
   stroke: var(--line, #272727);
   stroke-width: 1;
-  stroke-dasharray: 3 4;
 }
 .elevation-axis {
   fill: var(--muted);
@@ -133,7 +127,7 @@
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font: 600 var(--t-xs) / 1.3 var(--wide);
+  font: 500 var(--t-xs) / 1.3 var(--wide);
   color: var(--muted);
 }
 .elevation-slider-label span {
@@ -150,40 +144,28 @@
 }
 .elevation-corners {
   display: flex;
-  gap: 7px;
+  gap: 4px 26px;
   flex-wrap: wrap;
 }
 .elevation-corners button {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
-  height: var(--ctl-sm);
-  padding: 0 12px 0 5px;
-  border-radius: var(--r-ctl);
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 0 0 1px var(--line2);
-  font: 600 13.5px/1 var(--wide);
+  padding: 9px 0;
+  font: 500 14.5px/1.2 var(--wide);
+  color: var(--muted);
+  transition: color 0.2s;
 }
 .elevation-corners button span {
-  display: grid;
-  place-items: center;
-  min-width: 24px;
-  height: 24px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.14);
-  font: 700 15px/1 var(--display);
   font-variant-numeric: tabular-nums;
+  color: var(--dim);
 }
-.elevation-corners button:hover {
-  background: rgba(255, 255, 255, 0.13);
+.elevation-corners button:hover,
+.elevation-corners button.active {
+  color: var(--text);
 }
 .elevation-corners button.active {
-  background: var(--text);
-  color: var(--bg);
-  box-shadow: none;
-}
-.elevation-corners button.active span {
-  background: rgba(0, 0, 0, 0.14);
+  box-shadow: inset 0 -1px var(--text);
 }
 .elevation-source {
   color: var(--muted);
@@ -212,7 +194,6 @@
 @media (max-width: 760px) {
   .elevation-profile {
     scroll-margin-top: 80px;
-    padding: 20px 16px;
   }
   .elevation-heading {
     flex-direction: column;

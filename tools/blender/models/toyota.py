@@ -81,7 +81,7 @@ def details(b):
     k.add(b.trim_mesh(sides.copy(), "top", painted), "shell", "body", mirror=True, angle=40)
     k.add(b.trim_mesh(sides, "top", painted, op="DIFFERENCE"), "carbon", "body", mirror=True, angle=40)
     # Its floor: a dark ramp off the back of the nose, turning vanes and the bridge.
-    parts.shelf(b, [(0.53, 0.16), (0.7, 0.2), (0.95, 0.25), (1.2, 0.3), (1.5, 0.36), (1.5, 0.62), (1.2, 0.56), (0.9, 0.54), (0.53, 0.52), (0.53, 0.3)], 0.0, 0.008, bend=lambda s, z: base(s, z) + 0.004)
+    parts.shelf(b, [(0.53, 0.16), (0.7, 0.2), (0.95, 0.25), (1.2, 0.3), (1.5, 0.36), (1.5, 0.62), (1.2, 0.56), (0.9, 0.54), (0.53, 0.52), (0.53, 0.3)], 0.0, 0.008, part="body", bend=lambda s, z: base(s, z) + 0.004)
     for z in (0.34, 0.415):
         parts.panel(b, rounded([(0.66, 0.5), (0.9, 0.49), (1.3, 0.46), (1.3, 0.5), (0.95, 0.54), (0.72, 0.555)], 0.01), z, 0.005, part="body", bend=lambda s, y: 0.09 * (s - 0.66))
     k.box(b.xyz(0.73, 0.548, 0.4), (0.03, 0.008, 0.19), "alloy", rot=(0, 12, 0), mirror=True)

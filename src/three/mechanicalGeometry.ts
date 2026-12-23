@@ -1,6 +1,7 @@
 import type { Car } from "../data/cars.ts";
 import { engineeringLayoutFor } from "../data/engineeringDetails.ts";
 import type { Body } from "./body.ts";
+import { cockpitLayout } from "./cockpitLayout.ts";
 import type { Shape } from "./shapes.ts";
 
 export type MechanicalLayout = {
@@ -46,7 +47,9 @@ export function mechanicalLayout(
     gearboxLength = Math.max(0.35, start - (body.rearX - 0.42));
     gearboxX = start - gearboxLength / 2;
   } else if (car.engine.position === "front-mid") {
-    engineX = body.frontX - engineLength / 2 + 0.05;
+    // Over the front axle, but never so far back that it stands in the footwell.
+    const firewall = cockpitLayout(car, body, shape).pedals[0] + 0.2;
+    engineX = Math.max(body.frontX - engineLength / 2 + 0.05, firewall + 0.04 + engineLength * 0.46);
     gearboxLength = 0.46;
     // Only catalogue architectures explicitly identifying a transaxle get one.
     gearboxX = rearTransaxle

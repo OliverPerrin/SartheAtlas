@@ -10,35 +10,30 @@ import type { RefObject } from "react";
 import * as maplibregl from "maplibre-gl";
 import mapWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { Map as GeoMap, GeoJSONSource, Marker } from "maplibre-gl";
-import type {
-  FeatureCollection,
-  LineString,
-  Polygon,
-  MultiPolygon,
-} from "geojson";
-import { Building2, Compass, Flag, Layers, Minus, Mountain, Plus, X } from "lucide-react";
+import type { FeatureCollection, LineString } from "geojson";
+import { Compass, Flag, Layers, Minus, Plus, X } from "lucide-react";
 import { classOrder } from "../data/cars.ts";
 import type { ClassName } from "../data/cars.ts";
 import { lapTargets, sections } from "../data/track.ts";
 import { speedAt } from "../data/lapModel.ts";
-import { pointAt } from "../data/trackGeo.ts";
+import { pointAt, projectLngLat, unprojectXZ } from "../data/trackGeo.ts";
 import type { TrackGeo } from "../data/trackGeo.ts";
 import { usePhase } from "../data/racePhase.ts";
 import type { Phase } from "../data/racePhase.ts";
 import { usePitLane } from "../data/pitLane.ts";
 import { lapGaps } from "../data/lapGaps.ts";
+import { loadTwin } from "../data/twin.ts";
+import type { MapScene, MapSceneState } from "../three/mapScene.ts";
 import type { CamMode, ColorMode, Tick } from "../three/TrackScene.tsx";
 import { createPins, settlePins, settlePlates } from "./cornerPins.ts";
 import type { Pin } from "./cornerPins.ts";
-import { speedColour } from "./speedColour.ts";
+import { speedColour, speedRGB } from "./speedColour.ts";
 import { cornerShift, frameTrack, lapFrame } from "./frameTrack.ts";
 import SkyLayer from "./SkyLayer.tsx";
 import {
   createDroneRig,
   droneCast,
-  droneLighting,
   droneLit,
-  groundWidth,
   lightDroneMap,
 } from "./droneRig.ts";
 import { useFonts } from "./useFonts.ts";
@@ -49,28 +44,6 @@ import "./CircuitGeoMap.css";
 
 maplibregl.setWorkerUrl(mapWorkerUrl);
 
-type GeoBuilding = {
-  id?: string;
-  name?: string;
-  nature?: string;
-  height?: number | null;
-  heightSource?: string;
-  [key: string]: unknown;
-};
-type CircuitContext = {
-  buildings?: FeatureCollection<Polygon | MultiPolygon, GeoBuilding>;
-  terrain?: {
-    tiles?: string[];
-    encoding?: "mapbox" | "terrarium";
-    tileSize?: number;
-    minzoom?: number;
-    maxzoom?: number;
-    bounds?: [number, number, number, number];
-  };
-  layers?: { buildings?: string; roads?: string; landuse?: string };
-  counts?: { buildings?: number };
-  sources?: unknown;
-};
 type Props = {
   track: TrackGeo;
   playing: boolean;
@@ -130,16 +103,8 @@ export default function CircuitGeoMap(props: Props) {
   }, [props]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [terrainReady, setTerrainReady] = useState(false);
-  const [contextFailed, setContextFailed] = useState(false);
-  const context = props.track.context as CircuitContext | undefined;
-  const buildingsCount =
-    context?.counts?.buildings ?? context?.buildings?.features.length ?? 0;
-  const buildingsRequested = useRef(false);
-  const [photography, setPhotography] = useState(true);
+  const [photo, setPhoto] = useState(true);
   const [tilted, setTilted] = useState(true);
-  const [buildingsVisible, setBuildingsVisible] = useState(false);
-  const [exaggeration, setExaggeration] = useState(1);
   const { pitLane, error: pitLaneFailed } = usePitLane();
   const pitFocused = props.pitFocused;
   const pitInspection = useRef(false);
@@ -159,15 +124,27 @@ export default function CircuitGeoMap(props: Props) {
   const fontsReady = useFonts();
   // The chase cam is the same drone as the home page lap.
   const chasing = props.cam === "follow";
-  const [droneReady, setDroneReady] = useState(false);
-  const sitePhase = usePhase();
-  const phase: Phase = sitePhase;
-  const phaseRef = useRef(phase);
-  const drone = useRef(false);
+  // From the road only the measured ground makes sense: a printed map is for looking down on.
+  const photography = photo || chasing;
+  const phase = usePhase();
+  /** The scanned circuit, once it stands in the map: flat drawings step aside. */
+  const model = useRef<MapScene | null>(null);
+  const [modelStatus, setModelStatus] = useState<"loading" | "ready" | "failed">("loading");
+  const modelReady = modelStatus === "ready";
+  const scene = useRef<MapSceneState>({ chasing, photo: true, speed: false, car: null, cars: [], scale: 1 });
   useLayoutEffect(() => {
-    phaseRef.current = phase;
-    drone.current = droneReady;
-  }, [phase, droneReady]);
+    Object.assign(scene.current, { chasing, photo: photography, speed: props.mode === "speed" });
+    map.current?.triggerRepaint();
+  }, [chasing, photography, props.mode]);
+  /** Where on the flat map a point of the ground appears, from this camera. */
+  const standing = useCallback(
+    (x: number, z: number, fraction?: number): [number, number] => {
+      const m = model.current;
+      if (!m || !scene.current.photo) return unprojectXZ(props.track, x, z);
+      return unprojectXZ(props.track, ...m.flatten(x, z, fraction === undefined ? m.heightAt(x, z) : m.roadAt(fraction)));
+    },
+    [props.track],
+  );
   const road = useMemo<FeatureCollection<LineString>>(() => {
     const features: FeatureCollection<LineString>["features"] = [];
     const count = props.track.points.length;
@@ -300,10 +277,6 @@ export default function CircuitGeoMap(props: Props) {
     queueMicrotask(() => {
       if (live) {
         setReady(false);
-        setTerrainReady(false);
-        setContextFailed(false);
-        buildingsRequested.current = false;
-        if (host.current) host.current.dataset.buildingsRequested = "false";
       }
     });
     let m: GeoMap;
@@ -319,6 +292,7 @@ export default function CircuitGeoMap(props: Props) {
         minZoom: 10,
         maxZoom: 21,
         attributionControl: false,
+        canvasContextAttributes: { antialias: true },
         style: {
           version: 8,
           sources: {
@@ -383,7 +357,7 @@ export default function CircuitGeoMap(props: Props) {
       new maplibregl.AttributionControl({
         compact: false,
         customAttribution:
-          '<a href="https://geoservices.ign.fr/rgealti" target="_blank">Terrain © IGN RGE ALTI</a> · <a href="https://geoservices.ign.fr/bdtopo" target="_blank">Buildings © IGN BD TOPO</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">Track © OpenStreetMap contributors</a>',
+          '<a href="https://geoservices.ign.fr/lidarhd" target="_blank">Ground, trees and buildings © IGN LiDAR HD, BD TOPO</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank">Track © OpenStreetMap contributors</a>',
       }),
       "bottom-right",
     );
@@ -398,43 +372,24 @@ export default function CircuitGeoMap(props: Props) {
           "The map renderer stopped. Reload to restore the geographic view.",
         );
     });
-    let lastSourceCheck = 0;
-    let terrainVerified = false;
+    let lastSourceCheck = 0,
+      lastLevel = 0;
     m.on("render", () => {
       if (!live || !host.current) return;
+      const level = model.current?.level() ?? 0;
+      if (Math.abs(level - lastLevel) > 0.03) {
+        lastLevel = level;
+        arrange.current();
+      }
       const now = performance.now();
       if (now - lastSourceCheck < 500) return;
       lastSourceCheck = now;
       host.current.dataset.mapZoom = m.getZoom().toFixed(2);
       host.current.dataset.mapCenter = JSON.stringify(m.getCenter().toArray());
-      host.current.dataset.demLoaded = m.getSource("elevation")
-        ? String(m.isSourceLoaded("elevation"))
-        : "absent";
       if (m.getLayer("route"))
         host.current.dataset.routeRenderedCount = String(
           m.queryRenderedFeatures({ layers: ["route"] }).length,
         );
-      if (m.getTerrain()) {
-        const elevation = m.queryTerrainElevation(m.getCenter());
-        host.current.dataset.terrainValue = String(elevation);
-        if (elevation != null && Number.isFinite(elevation) && elevation > 0) {
-          host.current.dataset.groundElevation = (
-            elevation / (m.getTerrain()?.exaggeration ?? 1)
-          ).toFixed(2);
-          if (!terrainVerified) {
-            terrainVerified = true;
-            setTerrainReady(true);
-            const selection = latest.current;
-            if (
-              !pitInspection.current &&
-              selection.cam === "overview" &&
-              !selection.activeCorner &&
-              selection.focusFraction == null
-            )
-              fit.current();
-          }
-        }
-      }
     });
     let started = false;
     m.on("style.load", () => {
@@ -475,73 +430,6 @@ export default function CircuitGeoMap(props: Props) {
         },
         layout: round,
       });
-      // The drone's own layers: the lit circuit after dark and the trail the
-      // followed car leaves. Both stay invisible outside the chase.
-      m.addSource("ring", {
-        type: "geojson",
-        data: {
-          type: "Feature",
-          properties: {},
-          geometry: {
-            type: "LineString",
-            coordinates: [...props.track.lngLat, props.track.lngLat[0]],
-          },
-        },
-      });
-      m.addSource("trail", { type: "geojson", lineMetrics: true, data: EMPTY });
-      m.addLayer(
-        {
-          id: "chase-glow",
-          type: "line",
-          source: "ring",
-          layout: { "line-join": "round", "line-cap": "round" },
-          paint: {
-            "line-color": "#ffc98f",
-            "line-width": groundWidth(26) as never,
-            "line-blur": groundWidth(18) as never,
-            "line-opacity": 0,
-            "line-opacity-transition": { duration: 900, delay: 0 },
-          },
-        },
-        "route-halo",
-      );
-      m.addLayer({
-        id: "trail-glow",
-        type: "line",
-        source: "trail",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-width": 16,
-          "line-blur": 10,
-          "line-gradient": [
-            "interpolate",
-            ["linear"],
-            ["line-progress"],
-            0,
-            "rgba(255,30,60,0)",
-            1,
-            "rgba(255,30,60,0.75)",
-          ],
-        },
-      });
-      m.addLayer({
-        id: "trail",
-        type: "line",
-        source: "trail",
-        layout: { "line-join": "round", "line-cap": "round" },
-        paint: {
-          "line-width": 3.5,
-          "line-gradient": [
-            "interpolate",
-            ["linear"],
-            ["line-progress"],
-            0,
-            "rgba(255,255,255,0)",
-            1,
-            "rgba(255,240,240,0.95)",
-          ],
-        },
-      });
       m.addSource("pit-lane", { type: "geojson", data: EMPTY });
       m.addLayer({
         id: "pit-lane-halo",
@@ -563,41 +451,24 @@ export default function CircuitGeoMap(props: Props) {
         },
         layout: { "line-join": "round", "line-cap": "round" },
       });
-      m.addSource("buildings", { type: "geojson", data: EMPTY });
-      m.addLayer({
-        id: "building-footprints",
-        type: "fill",
-        source: "buildings",
-        paint: { "fill-color": "#e5ded0", "fill-opacity": 0.22 },
-        layout: { visibility: "none" },
-      });
-      m.addLayer({
-        id: "buildings-3d",
-        type: "fill-extrusion",
-        source: "buildings",
-        filter: [">", ["coalesce", ["get", "height"], 0], 0],
-        paint: {
-          "fill-extrusion-color": "#d5d3c9",
-          "fill-extrusion-height": ["coalesce", ["get", "height"], 0],
-          "fill-extrusion-base": 0,
-          "fill-extrusion-opacity": 0.8,
-        },
-        layout: { visibility: "none" },
-      });
       pins.current = createPins(props.track, (name) => latest.current.onCorner(name));
-      for (const pin of pins.current)
+      const pinMarkers = pins.current.map((pin) =>
         new maplibregl.Marker({ element: pin.element, anchor: "top-left" })
           .setLngLat(geoAt(props.track, pin.corner.fraction))
-          .addTo(m);
+          .addTo(m),
+      );
       arrange.current = () => {
         const p = latest.current;
         if (p.cam === "follow" || !host.current) return;
+        pins.current.forEach((pin, i) =>
+          pinMarkers[i].setLngLat(standing(pin.corner.x, pin.corner.z, pin.corner.fraction)),
+        );
         const turn = (m.getBearing() * Math.PI) / 180;
         const lean = Math.cos((m.getPitch() * Math.PI) / 180);
         const width = host.current.clientWidth;
         settlePins(
           pins.current,
-          (pin) => m.project([pin.corner.longitude, pin.corner.latitude]),
+          (pin) => m.project(standing(pin.corner.x, pin.corner.z, pin.corner.fraction)),
           ({ out: [x, z] }) => [
             x * Math.cos(turn) + z * Math.sin(turn),
             (z * Math.cos(turn) - x * Math.sin(turn)) * lean,
@@ -629,54 +500,8 @@ export default function CircuitGeoMap(props: Props) {
           .setLngLat(geoAt(props.track, 0))
           .addTo(m);
       }
-      m.on("click", ["building-footprints", "buildings-3d"], (event) => {
-        const feature = event.features?.[0];
-        if (!feature) return;
-        const properties = feature.properties ?? {};
-        const content = document.createElement("div");
-        const name = document.createElement("strong");
-        name.textContent = String(
-          properties.name ||
-            properties.type ||
-            properties.nature ||
-            "Mapped building",
-        );
-        const info = document.createElement("p");
-        const height = Number(properties.height);
-        info.textContent =
-          height > 0
-            ? `Height: ${height.toFixed(1)} m · ${String(properties.heightSource || "IGN BD TOPO")}`
-            : "Mapped footprint · height unavailable";
-        content.append(name, info);
-        new maplibregl.Popup({ closeButton: true, maxWidth: "260px" })
-          .setLngLat(event.lngLat)
-          .setDOMContent(content)
-          .addTo(m);
-      });
       setReady(true);
       fit.current();
-      // useTrack already downloaded and parsed the context. Reuse its terrain
-      // metadata; the optional 14 MB building layer stays untouched until enabled.
-      const context = props.track.context as CircuitContext | undefined;
-      const terrain = context?.terrain;
-      if (terrain?.tiles?.length) {
-        m.addSource("elevation", {
-          type: "raster-dem",
-          tiles: terrain.tiles.map((tile) =>
-            tile.startsWith("http")
-              ? tile
-              : `${location.origin}${import.meta.env.BASE_URL}${tile.replace(/^\//, "")}`,
-          ),
-          encoding: terrain.encoding ?? "mapbox",
-          tileSize: terrain.tileSize ?? 256,
-          minzoom: terrain.minzoom,
-          maxzoom: terrain.maxzoom,
-          bounds: terrain.bounds,
-        });
-        m.setTerrain({ source: "elevation", exaggeration: 1 });
-      } else {
-        setContextFailed(true);
-      }
     });
     let resizeFit: number | undefined;
     let width = host.current.clientWidth;
@@ -710,26 +535,7 @@ export default function CircuitGeoMap(props: Props) {
       m.remove();
       map.current = null;
     };
-  }, [props.track]);
-
-  useEffect(() => {
-    const m = map.current;
-    if (!ready || !m || !buildingsVisible || buildingsRequested.current) return;
-    if (context?.layers?.buildings) {
-      const url = context.layers.buildings;
-      (m.getSource("buildings") as GeoJSONSource).setData(
-        url.startsWith("http")
-          ? url
-          : `${location.origin}${import.meta.env.BASE_URL}${url.replace(/^\//, "")}`,
-      );
-      buildingsRequested.current = true;
-      if (host.current) host.current.dataset.buildingsRequested = "true";
-    } else if (context?.buildings) {
-      (m.getSource("buildings") as GeoJSONSource).setData(context.buildings);
-      buildingsRequested.current = true;
-      if (host.current) host.current.dataset.buildingsRequested = "true";
-    }
-  }, [ready, buildingsVisible, context]);
+  }, [props.track, standing]);
 
   useEffect(() => {
     const m = map.current;
@@ -758,17 +564,23 @@ export default function CircuitGeoMap(props: Props) {
           .addTo(m),
       ];
     });
-    const updateMarkers = () => {
-      for (const marker of markers)
-        marker.getElement().hidden = m.getZoom() < 14 && !pitInspection.current;
-    };
-    m.on("zoom", updateMarkers);
+    const homes = markers.map((marker) => {
+      const { lng, lat } = marker.getLngLat();
+      return projectLngLat(props.track, lng, lat);
+    });
+    const updateMarkers = () =>
+      markers.forEach((marker, i) => {
+        const hidden = m.getZoom() < 14 && !pitInspection.current;
+        marker.getElement().hidden = hidden;
+        if (!hidden) marker.setLngLat(standing(...homes[i]));
+      });
+    m.on("move", updateMarkers);
     updateMarkers();
     return () => {
-      m.off("zoom", updateMarkers);
+      m.off("move", updateMarkers);
       markers.forEach((marker) => marker.remove());
     };
-  }, [ready, pitLane]);
+  }, [ready, pitLane, props.track, standing, modelReady]);
 
   useEffect(() => {
     const m = map.current;
@@ -787,25 +599,21 @@ export default function CircuitGeoMap(props: Props) {
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
-    m.setLayoutProperty(
-      "photography",
-      "visibility",
-      photography ? "visible" : "none",
-    );
-    m.setLayoutProperty("plan", "visibility", photography ? "none" : "visible");
+    const show = (layer: string, on: boolean) =>
+      m.setLayoutProperty(layer, "visibility", on ? "visible" : "none");
+    // In a chase the model reaches to the horizon: no need to fetch photographs under it.
+    show("photography", photography && !(chasing && modelReady));
+    show("plan", !photography);
     lightDroneMap(m, "photography", phase);
     // The photograph is a little see-through, so the hour's colour tints it.
-    m.setPaintProperty("background", "background-color", hourTints[phase].colour);
-    m.setPaintProperty("photography", "raster-opacity", hourTints[phase].photo);
-    if (!chasing) {
-      // From high up the photograph is the ground the lap is drawn on, so it
-      // steps back; closer in it comes up to full strength.
-      const look = droneLighting[phase];
-      const near = (far: number, close: number) =>
-        ["interpolate", ["linear"], ["zoom"], 13.8, far, 16.2, close] as never;
-      m.setPaintProperty("photography", "raster-brightness-max", near(look.brightness * 0.8, look.brightness));
-      m.setPaintProperty("photography", "raster-saturation", near(look.saturation - 0.25, look.saturation));
-    }
+    // Around the model it takes on some of the model's sunlight.
+    const sunlit = phase === "day" && modelReady && !chasing;
+    m.setPaintProperty("background", "background-color", sunlit ? "#6a6a35" : hourTints[phase].colour);
+    m.setPaintProperty("photography", "raster-opacity", sunlit ? 0.72 : hourTints[phase].photo);
+    // The model draws the lap on its own ground.
+    const drawn = !(modelReady && photography);
+    for (const layer of ["route", "route-halo", "route-glow", "pit-lane-halo", "pit-lane-route"])
+      show(layer, drawn);
     // In the chase the mapped centreline steps back: the cars drive their own
     // line, and a coloured stripe down the middle reads as a road marking.
     const line = (full: number) =>
@@ -813,29 +621,13 @@ export default function CircuitGeoMap(props: Props) {
     m.setPaintProperty("route", "line-opacity", line(1));
     m.setPaintProperty("route-halo", "line-opacity", chasing ? 0 : line(0.8));
     m.setPaintProperty("route-glow", "line-opacity", chasing ? 0 : line(0.3 + 0.35 * droneLit(phase)));
-    m.setPaintProperty(
-      "chase-glow",
-      "line-opacity",
-      chasing ? droneLit(phase) * 0.2 : 0,
-    );
     m.triggerRepaint();
-  }, [photography, ready, chasing, phase]);
-  // The drone flies over the flat photograph, as on the home page: the 3D cars
-  // are placed at ground level, which terrain relief would lift away from.
-  useEffect(() => {
-    const m = map.current;
-    if (!ready || !m) return;
-    if (chasing) {
-      if (m.getTerrain()) m.setTerrain(null);
-    } else if (terrainReady && m.getTerrain()?.exaggeration !== exaggeration)
-      m.setTerrain({ source: "elevation", exaggeration });
-  }, [ready, chasing, terrainReady, exaggeration]);
+  }, [photography, ready, chasing, phase, modelReady]);
   useEffect(() => {
     const m = map.current;
     if (!ready || !m || !chasing) return;
     rig.cut();
     return () => {
-      (m.getSource("trail") as GeoJSONSource | undefined)?.setData(EMPTY);
       const p = latest.current;
       if (!p.activeCorner && p.focusFraction == null && !pitInspection.current)
         fit.current();
@@ -844,54 +636,56 @@ export default function CircuitGeoMap(props: Props) {
   useEffect(() => {
     rig.cut();
   }, [rig, props.follow, props.seek]);
-  // The 3D cars load only when the chase is first asked for.
+  // The scanned circuit and the cars arrive after the map itself, which shows
+  // its flat photograph until then.
   useEffect(() => {
     const m = map.current;
-    if (!ready || !m || !chasing || !fontsReady) return;
+    if (!ready || !m || !fontsReady) return;
     let live = true;
-    let layer: (maplibregl.CustomLayerInterface & { dispose(): void }) | null =
-      null;
-    import("../three/droneCars.ts").then(({ createDroneCars }) => {
-      if (!live || map.current !== m) return;
-      layer = createDroneCars(
-        droneCast(),
-        rig.states,
-        () => phaseRef.current,
-        rig.origin,
-        rig.scale,
-      );
-      m.addLayer(layer);
-      m.triggerRepaint();
-      setDroneReady(true);
-    });
+    let layer: MapScene | null = null;
+    Promise.all([loadTwin(), import("../three/mapScene.ts")]).then(
+      ([data, { createMapScene }]) => {
+        if (!live || map.current !== m) return;
+        layer = createMapScene({
+          track: props.track,
+          data,
+          speeds: (f) => speedRGB(speedAt(models.Hypercar, Math.min(f, 0.99999)) * 3.6),
+          light: matchMedia("(max-width: 820px), (pointer: coarse)").matches,
+          cast: droneCast(),
+          state: () => scene.current,
+        });
+        m.addLayer(layer);
+        layer.ready.then(() => {
+          if (!live) return;
+          model.current = layer;
+          setModelStatus("ready");
+          arrange.current();
+        }, () => live && setModelStatus("failed"));
+      },
+      () => live && setModelStatus("failed"),
+    );
     return () => {
       live = false;
-      setDroneReady(false);
+      model.current = null;
+      setModelStatus("loading");
       if (!layer || map.current !== m) return;
       if (m.getLayer(layer.id)) m.removeLayer(layer.id);
       else layer.dispose();
     };
-  }, [ready, chasing, fontsReady, rig]);
+  }, [ready, fontsReady, props.track, models]);
+  useEffect(() => {
+    if (modelReady && pitLane) model.current?.setLane(pitLane.coordinates);
+  }, [modelReady, pitLane]);
   useEffect(() => {
     const m = map.current;
     if (!ready || !m) return;
-    m.setLayoutProperty(
-      "buildings-3d",
-      "visibility",
-      buildingsVisible && tilted ? "visible" : "none",
-    );
-    m.setLayoutProperty(
-      "building-footprints",
-      "visibility",
-      buildingsVisible ? "visible" : "none",
-    );
     const targetPitch = tilted ? TILT : 0;
     if (
       latest.current.cam !== "follow" &&
       Math.abs(m.getPitch() - targetPitch) > 0.05
     )
       m.easeTo({ pitch: targetPitch, duration: 700 });
-  }, [ready, tilted, buildingsVisible]);
+  }, [ready, tilted]);
   useEffect(() => {
     if (ready) fit.current();
   }, [props.cameraReset, ready]);
@@ -924,20 +718,25 @@ export default function CircuitGeoMap(props: Props) {
       if (p.playing) clock.current += dt * p.timeScale;
       const chase = p.cam === "follow";
       const due = now - lastTick > 100;
-      if (chase || due) {
+      const m = map.current;
+      if (!m) return;
+      // Seen from near by, the cars in the picture move with every frame.
+      const near = !!model.current && m.getZoom() > 14.6;
+      if (chase || near || due) {
         const car = rig.place(clock.current, p.follow, p.visible);
-        if (chase && map.current && host.current) {
-          // On a phone the panels cover the lower part of the picture.
-          rig.chase(map.current, car, dt, host.current.clientHeight, host.current.clientWidth > 820 ? 0.13 : 0);
-          if (due)
-            (
-              map.current.getSource("trail") as GeoJSONSource | undefined
-            )?.setData({
-              type: "Feature",
-              properties: {},
-              geometry: { type: "LineString", coordinates: rig.trail(car) },
-            });
+        const stage = scene.current;
+        const zoom = m.getZoom();
+        stage.scale = chase ? 1.25 : Math.min(9, Math.max(1.2, 2 ** (17.4 - zoom)));
+        const roadAt = model.current?.roadAt;
+        if (roadAt) {
+          stage.car = { x: car.x, z: car.z, heading: car.heading };
+          stage.cars = rig.standing(car, roadAt);
+          for (const state of stage.cars) state.visible &&= chase || (near && stage.photo);
         }
+        // On a phone the panels cover the lower part of the picture.
+        if (chase && host.current)
+          rig.chase(m, car, dt, host.current.clientHeight, host.current.clientWidth > 820 ? 0.13 : 0);
+        else if (near) m.triggerRepaint();
         if (due) {
           const points = rig.points();
           classOrder.forEach((cls, i) => {
@@ -945,11 +744,12 @@ export default function CircuitGeoMap(props: Props) {
             if (!marker || !map.current) return;
             const element = marker.getElement();
             // Once the 3D cars are in, the flat markers step aside.
-            const shown = p.visible[cls] && !(chase && drone.current);
+            const shown = p.visible[cls] && !(chase && model.current);
             element.style.display = shown ? "" : "none";
             element.classList.toggle("followed", cls === p.follow);
             if (!shown) return;
-            marker.setLngLat([points[i].longitude, points[i].latitude]);
+            const [x, z] = projectLngLat(props.track, points[i].longitude, points[i].latitude);
+            marker.setLngLat(standing(x, z));
             // Headings run from east towards south; the arrow points up.
             const turn = points[i].heading - (map.current.getBearing() * Math.PI) / 180;
             element.style.setProperty(
@@ -1007,17 +807,18 @@ export default function CircuitGeoMap(props: Props) {
     props.cam,
     props.seek,
     clock,
-    droneReady,
+    props.track,
+    standing,
+    modelReady,
   ]);
 
   return (
     <div
       className="geo-map-wrap"
       data-map-ready={ready}
-      data-terrain-ready={terrainReady}
+      data-model={modelStatus}
       data-pit-focused={pitFocused}
       data-chasing={chasing}
-      data-drone-ready={droneReady}
     >
       {ready && <SkyLayer map={map} />}
       <div
@@ -1058,49 +859,23 @@ export default function CircuitGeoMap(props: Props) {
         >
           <Flag size={17} />
         </RailButton>
-        <details className="stage-layers">
-          <summary aria-label="Map layers" title="Map layers">
-            <Layers size={18} />
-          </summary>
-          <div>
-            <div className="seg small full" role="group" aria-label="Base map">
-              <button aria-pressed={photography} onClick={() => setPhotography(true)}>
-                Aerial photo
-              </button>
-              <button aria-pressed={!photography} onClick={() => setPhotography(false)}>
-                IGN map
-              </button>
+        {!chasing && (
+          <details className="stage-layers">
+            <summary aria-label="Map layers" title="Map layers">
+              <Layers size={18} />
+            </summary>
+            <div>
+              <div className="seg small full" role="group" aria-label="Base map">
+                <button aria-pressed={photography} onClick={() => setPhoto(true)}>
+                  Aerial photo
+                </button>
+                <button aria-pressed={!photography} onClick={() => setPhoto(false)}>
+                  IGN map
+                </button>
+              </div>
             </div>
-            <label>
-              <Building2 size={16} />
-              <span>
-                Buildings
-                {buildingsCount > 0 && <small>{buildingsCount.toLocaleString("en")} mapped</small>}
-              </span>
-              <input
-                type="checkbox"
-                className="switch"
-                checked={buildingsVisible}
-                disabled={!buildingsCount}
-                onChange={(event) => setBuildingsVisible(event.target.checked)}
-              />
-            </label>
-            <label>
-              <Mountain size={16} />
-              <span>
-                Heights ×3
-                <small>{terrainReady ? "Exaggerates the ground" : "Loading the terrain"}</small>
-              </span>
-              <input
-                type="checkbox"
-                className="switch"
-                checked={exaggeration !== 1}
-                disabled={!terrainReady}
-                onChange={(event) => setExaggeration(event.target.checked ? 3 : 1)}
-              />
-            </label>
-          </div>
-        </details>
+          </details>
+        )}
       </div>
       {pitFocused && pitLane && (
         <div
@@ -1155,15 +930,13 @@ export default function CircuitGeoMap(props: Props) {
         </div>
       )}
       <p className="geo-source-caption">
-        {photography ? "IGN aerial photography, 20 cm." : "IGN map."}{" "}
-        {chasing
-          ? "Flat photograph with a modelled driving line."
-          : terrainReady
-            ? `IGN terrain${exaggeration === 1 ? "" : `, heights ×${exaggeration}`}.`
-            : contextFailed
-              ? "Terrain could not load."
-              : "Loading terrain…"}
-        {buildingsVisible && " Mapped building footprints."}
+        {modelStatus === "failed"
+          ? `${photography ? "IGN aerial photography" : "IGN map"}. The 3D ground and buildings could not load.`
+          : modelStatus === "loading"
+            ? "Loading the ground, trees and buildings…"
+            : photography
+              ? `IGN aerial photography and laser scan: ${chasing ? "real ground, trees and buildings, a modelled driving line." : "ground, trees and buildings as measured."}`
+              : "IGN map, buildings from its laser scan."}
       </p>
     </div>
   );

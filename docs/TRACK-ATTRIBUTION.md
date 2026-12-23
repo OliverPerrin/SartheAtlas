@@ -33,15 +33,13 @@ redistributing that metadata separately.
 
 ## IGN geography
 
-The atlas displays **© IGN — BD ORTHO, RGE ALTI, BD TOPO and Plan IGN**.
-IGN's data are used under [Licence Ouverte / Open Licence 2.0](https://github.com/etalab/licence-ouverte/blob/master/LO.md).
-Keep this attribution with redistributed local elevation and building data.
+The site credits **© IGN: LiDAR HD, BD ORTHO, BD TOPO, BD Forêt, RGE ALTI and Plan IGN**, used
+under [Licence Ouverte / Open Licence 2.0](https://github.com/etalab/licence-ouverte/blob/master/LO.md).
+Keep this attribution with `public/data/twin`, which is derived from the first four, and with the
+height profile in `public/data/circuit-context.json`.
 The original OSM outline retains its independent ODbL attribution.
 
-The public WMTS and WFS sources, retrieval dates, native sampling, derived tile
-encoding and SHA-256 checksums are recorded in `public/data/circuit-context.json`
-and `public/data/circuit-terrain-manifest.json`. See [circuit data](CIRCUIT-DATA.md)
-for precision and missing-data rules. Aerial photographs are orthorectified
-imagery, not live satellite data. Ground elevation does not establish bridge
-deck height or surveyed road camber. Building extrusions simplify sourced
-footprints and available heights; they do not establish facade or roof detail.
+`tools/circuit-twin/fetch.mjs` names the exact layers. See [circuit data](CIRCUIT-DATA.md) for
+precision and missing-data rules. Aerial photographs are orthorectified imagery, not live
+satellite data. Ground elevation does not establish bridge deck height or road camber. Roofs come
+from the laser scan; walls and windows are drawn and do not show the real facades.

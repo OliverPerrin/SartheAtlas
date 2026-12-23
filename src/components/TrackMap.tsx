@@ -87,14 +87,14 @@ export default function TrackMap({
       <path
         d={full}
         fill="none"
-        stroke="rgba(61,123,255,0.18)"
-        strokeWidth={fs * 1.6}
+        stroke="rgba(255,255,255,0.06)"
+        strokeWidth={fs * 1.5}
         strokeLinejoin="round"
       />
       <path
         d={full}
         fill="none"
-        stroke="#0b1226"
+        stroke="#070708"
         strokeWidth={fs * 0.75}
         strokeLinejoin="round"
       />
@@ -135,12 +135,11 @@ export default function TrackMap({
           <text
             x={fs * 1.3}
             y={fs * 0.35}
-            fontSize={fs * 0.9}
+            fontSize={fs * 0.82}
             fill="#fff"
-            fontWeight={700}
-            fontFamily="Barlow Condensed, sans-serif"
+            fontWeight={600}
           >
-            START / FINISH
+            Start and finish
           </text>
         )}
       </g>
@@ -173,18 +172,17 @@ export default function TrackMap({
           >
             {onCorner && <circle r={fs * 1.35} fill="transparent" />}
             <circle
-              r={fs * (active ? 0.95 : 0.7)}
-              fill={active ? "#3d7bff" : "#f4f6ff"}
-              stroke="#0b1226"
-              strokeWidth={fs * 0.12}
+              r={fs * (active ? 0.95 : 0.68)}
+              fill={active ? "#fff" : "#070708"}
+              stroke="#f3f1ea"
+              strokeWidth={fs * 0.07}
             />
             <text
-              y={fs * 0.28}
-              fontSize={fs * 0.78}
+              y={fs * 0.26}
+              fontSize={fs * 0.72}
               textAnchor="middle"
-              fill={active ? "#fff" : "#0b1226"}
-              fontWeight={800}
-              fontFamily="Barlow Condensed, sans-serif"
+              fill={active ? "#070708" : "#f3f1ea"}
+              fontWeight={600}
             >
               {c.number}
             </text>
@@ -193,13 +191,11 @@ export default function TrackMap({
                 x={fs * (left ? -1.2 : 1.2)}
                 y={labelY}
                 textAnchor={left ? "end" : "start"}
-                fontSize={fs * 0.8}
-                fill={active ? "#fff" : "#9fb0dd"}
-                fontWeight={700}
-                fontFamily="Barlow Condensed, sans-serif"
-                letterSpacing={fs * 0.02}
+                fontSize={fs * 0.82}
+                fill={active ? "#fff" : "#a9a7a0"}
+                fontWeight={500}
               >
-                {c.name.toUpperCase()}
+                {c.name}
               </text>
             )}
           </g>

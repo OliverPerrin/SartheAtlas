@@ -10,7 +10,7 @@
 export type ModelFile = "exterior" | "lod" | "cabin" | "inside";
 
 export const modelUrl = (id: string, file: ModelFile = "exterior") =>
-  `${import.meta.env?.BASE_URL ?? "/"}models/${id}${file === "exterior" ? "" : `.${file}`}.glb`;
+  `${import.meta.env?.BASE_URL ?? "/"}models/${id}${file === "exterior" ? "" : `.${file}`}.glb.gz`;
 
 /** Where lettering goes, in metres: station from the nose and height. */
 export type Decals = {

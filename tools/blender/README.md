@@ -5,10 +5,10 @@ Every car is written as Python, built headless in Blender 5 and packed into four
 
 | File | Holds | Loaded |
 | --- | --- | --- |
-| `<id>.glb` | Exterior | With the car |
-| `<id>.cabin.glb` | Chassis and cockpit, which show through the glass | With the car |
-| `<id>.inside.glb` | Engine, gearbox, suspension, cooling, fuel, hybrid | When the car is first opened |
-| `<id>.lod.glb` | A light exterior | In the aerial view |
+| `<id>.glb.gz` | Exterior | With the car |
+| `<id>.cabin.glb.gz` | Chassis and cockpit, which show through the glass | With the car |
+| `<id>.inside.glb.gz` | Engine, gearbox, suspension, cooling, fuel, hybrid | When the car is first opened |
+| `<id>.lod.glb.gz` | A light exterior | In the aerial view |
 
 ```sh
 node tools/blender/build.mjs              # all cars
@@ -16,8 +16,8 @@ node tools/blender/build.mjs porsche      # one
 ```
 
 `build.mjs` exports each car's layout from the app (`layouts.mjs`: axles, seat, engine and
-gearbox positions), runs `make.py` once per car, then `pack.mjs` welds, quantises and
-compresses the result. A car takes about 15 seconds. To look at a car without the app:
+gearbox positions), runs `make.py` once per car, then `pack.mjs` welds, quantises, compresses and
+gzips the result. A car takes about 15 seconds. To look at a car without the app:
 
 ```sh
 Blender -b -P tools/blender/make.py -- porsche --render /tmp/porsche --views f34,r34,side,hi
@@ -36,6 +36,8 @@ Blender coordinates.
 | `kit/wheels.py` | Tyre, rim, brake |
 | `kit/shapes2d.py` | Outlines to cut with |
 | `kit/output.py` | Preview renders, baked occlusion, the light version, export |
+| `kit/finish.py` | Materials for the stills: carbon weave, cast, machined and heat-stained metal |
+| `stills.py`, `stills_avif.py` | The path-traced pictures of the insides |
 | `insides.py` | Each car's engine and running gear: bore, stroke, turbos, colours |
 | `kit/engine.py` | Engines: blocks, heads, crank train, turbos, headers, looms |
 | `kit/drive.py` | Gearbox, suspension, cooling, fuel, hybrid, and `Fit`, which keeps it all under the skin |
@@ -109,6 +111,23 @@ section view. `suspension.*` is the right-hand corner; the app mirrors it.
 
 `k.mark(system, word, point)` names a point on the model. The app puts the callout for that
 word there instead of its own estimate (`src/three/calloutAnchors.ts`).
+
+## Stills
+
+The five views inside each car open with a path-traced picture (`public/stills`), which gives way to
+the live model once it is dragged. `src/three/InspectionStill.tsx` places it, so the camera in
+`stills.py` and the one in `src/three/inspectionCamera.ts` have to agree; `layouts.mjs` hands the
+app's camera to Blender.
+
+```sh
+Blender -b -P tools/blender/stills.py -- <folder> aston genesis --size 2560x1440 --samples 96
+python tools/blender/stills_avif.py <folder>     # needs Pillow; writes public/stills
+```
+
+A picture takes about half a minute on a laptop with a recent graphics chip. `--views` picks some of
+`cockpit`, `pedals`, `powertrain`, `running` and `engine`. Render a car again whenever its insides change,
+or the picture and the model under it no longer match. `art/` holds the drawn textures: tyre
+lettering, screens and labels.
 
 ## References
 

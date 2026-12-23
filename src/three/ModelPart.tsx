@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { SystemId } from "../data/systems.ts";
 import { partOf } from "./carGlb.ts";
 import type { CarMesh } from "./carGlb.ts";
-import { looks, occluded, patternFor } from "./modelMaterials.ts";
+import { looks, patternFor, surfaceOf } from "./modelMaterials.ts";
 import type { Look } from "./modelMaterials.ts";
 import { usePartLook, useView } from "./primitives.tsx";
 
@@ -35,7 +35,7 @@ export function ModelMaterial({
   return (
     <meshPhysicalMaterial
       key={`${name}${rule ? "-rule" : ""}${map ? "-map" : ""}`}
-      {...occluded}
+      {...surfaceOf(look)}
       color={rule ?? tint ?? look.color}
       map={rule ? null : (map ?? pattern.map ?? null)}
       bumpMap={rule ? null : (pattern.bump ?? null)}

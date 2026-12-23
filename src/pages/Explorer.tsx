@@ -59,6 +59,7 @@ import {
   engineeringDetailsFor,
   carEngineeringSummary,
 } from "../data/engineeringDetails.ts";
+import EngineStill from "../components/EngineStill.tsx";
 import EngineeringDetailPanel from "../components/EngineeringDetailPanel.tsx";
 import type { Preset } from "../three/cameraPresets.ts";
 import type { PaintMode } from "../three/livery.ts";
@@ -99,6 +100,11 @@ const groups: Group[] = [
 
 type Tab = "part" | "car" | "entry";
 
+/** What each view inside the car is of, and whether a wheel would hide it. */
+const insideSystem = (view: Preset): SystemId =>
+  view === "powertrain" ? "engine" : view === "running" ? "suspension" : "cockpit";
+const wheelsOff = (view?: Preset) => view === "running" || view === "powertrain";
+
 export default function Explorer({ params }: { params: URLSearchParams }) {
   const car: Car = carById(params.get("car")) ?? cars[0];
   const list = entriesFor(car.id);
@@ -108,6 +114,8 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   const touch = useCoarsePointer();
   const ref = exteriorReferences[car.id];
   const startExploded = Math.min(1, Math.max(0, Number(params.get("x")) || 0));
+  // A link may open the car straight on one of the views inside it.
+  const inside = presets.find((p) => p.id === params.get("inside") && isInspectionPreset(p.id))?.id;
   const startStudio: StudioMode = isStudioMode(params.get("view"))
     ? (params.get("view") as StudioMode)
     : "cutaway";
@@ -122,20 +130,22 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   const livery = useSyncExternalStore(clock.subscribe, () =>
     liveryApplied(clock.get()),
   );
-  const [selected, setSelected] = useState<SystemId | null>(null);
+  const [selected, setSelected] = useState<SystemId | null>(inside ? insideSystem(inside) : null);
   const [hovered, setHovered] = useState<SystemId | null>(null);
   const [exploded, setExploded] = useState(startExploded);
   const [xray, setXray] = useState(false);
-  const [bodyRemoved, setBodyRemoved] = useState(false);
-  const [wheelsRemoved, setWheelsRemoved] = useState(false);
+  const [bodyRemoved, setBodyRemoved] = useState(!!inside);
+  const [wheelsRemoved, setWheelsRemoved] = useState(wheelsOff(inside));
   const [sectioned, setSectioned] = useState(false);
   const [rules, setRules] = useState(false);
   const [focus, setFocus] = useState(false);
   const [dims, setDims] = useState(false);
   const [spin, setSpin] = useState(false);
+  // A path-traced still is standing in for the live car.
+  const [still, setStill] = useState(false);
   // Start in the light chosen elsewhere on the site.
-  const [night, setNight] = useState(() => isDark(currentPhase()));
-  const [preset, setPreset] = useState<Preset>("three");
+  const [night, setNight] = useState(() => !inside && isDark(currentPhase()));
+  const [preset, setPreset] = useState<Preset>(inside ?? "three");
   const [nonce, setNonce] = useState(0);
   const [paint, setPaint] = useState<PaintMode>("livery");
   const [tab, setTab] = useState<Tab>(startHosted ? "car" : "part");
@@ -267,18 +277,15 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
       // the same stage weights as the parts, so switching view mid-teardown
       // must not silently re-assemble the car.
       setBodyRemoved(true);
+      setNight(false);
+      setSpin(false);
+      setDims(false);
       setSectioned(false);
-      setWheelsRemoved(view === "running" || view === "powertrain");
+      setWheelsRemoved(wheelsOff(view));
       setXray(false);
       setRules(false);
       setFocus(false);
-      setSelected(
-        view === "cockpit" || view === "pedals"
-          ? "cockpit"
-          : view === "powertrain"
-            ? "engine"
-            : "suspension",
-      );
+      setSelected(insideSystem(view));
       setTab("part");
     }
   }, []);
@@ -397,6 +404,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 <li key={c.id} className={open ? "on" : ""} ref={open ? openCar : undefined}>
                   <button className="garage-car" onClick={() => go(c)} aria-current={open}>
                     <StudyImage
+                      side
                       car={open ? undefined : c.id}
                       entry={open ? entry.number : undefined}
                       alt=""
@@ -541,14 +549,17 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 dims={dims}
                 spin={spin}
                 onInteraction={() => setSpin(false)}
+                onStill={setStill}
                 preset={preset}
                 presetNonce={nonce}
-                night={night}
+                // Parts on the floor are looked at under the workshop's lights.
+                night={night && studio !== "garage" && studio !== "build"}
                 fontsReady={fonts}
               />
             </Suspense>
           )}
           {hoverName && !exterior && <div className="hover-chip">{hoverName}</div>}
+          {still && !exterior && <div className="still-note">Path-traced render. Drag to look around.</div>}
           {rules && !exterior && (
             <div className="legend" aria-label="Rule colour legend">
               {rulesUsed.map((r) => (
@@ -727,6 +738,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 <i />
                 {ruleInfo[ruleFor(car, sys.id)].label}
               </span>
+              {sys.id === "engine" && <EngineStill key={car.id} car={car} />}
               {engineeringDetailsFor(car, sys.id) && (
                 <EngineeringDetailPanel
                   detail={engineeringDetailsFor(car, sys.id)!}

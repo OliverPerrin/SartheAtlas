@@ -6,6 +6,7 @@ import { cars } from "../../src/data/cars.ts";
 import { engineeringLayoutFor } from "../../src/data/engineeringDetails.ts";
 import { Body } from "../../src/three/body.ts";
 import { cockpitLayout } from "../../src/three/cockpitLayout.ts";
+import { inspectionFrame } from "../../src/three/inspectionCamera.ts";
 import { mechanicalLayout } from "../../src/three/mechanicalGeometry.ts";
 import { shapes } from "../../src/three/shapes.ts";
 
@@ -32,6 +33,9 @@ export function layouts() {
           cockpit: cockpitLayout(car, body, shape),
           cabin: { from: body.x(from), to: body.x(to), roof: body.x(roof) },
           architecture: engineeringLayoutFor(car),
+          tyres: car.tyres,
+          // Where the app's inside views stand, for the stills that open them.
+          cameras: Object.fromEntries(["cockpit", "pedals", "powertrain", "running"].map((view) => [view, inspectionFrame(car, body, shape, view, 0)])),
         },
       ];
     }),

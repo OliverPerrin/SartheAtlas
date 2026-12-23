@@ -1,4 +1,5 @@
-import { ArrowDownUp, CarFront, Hash, Search, X } from "lucide-react";
+import type { CSSProperties } from "react";
+import { ArrowDownUp, Search, X } from "lucide-react";
 import {
   carById,
   cars,
@@ -10,12 +11,14 @@ import type { ClassName } from "../data/cars.ts";
 import { classPanel, entries, surname } from "../data/entries.ts";
 import { platformLabel } from "../data/systems.ts";
 import { linkProps, navigate } from "../router.ts";
+import { stillSmall } from "../data/stills.ts";
 import StudyImage from "../components/StudyImage.tsx";
 import "./Pages.css";
 
 type Filter = "All" | ClassName;
-type Mode = "entries" | "cars";
+type Mode = "entries" | "cars" | "engines";
 type Sort = "grid" | "number" | "name";
+const colour = (cls: ClassName) => ({ "--cls": classPanel[cls] }) as CSSProperties;
 const normalise = (value: string) =>
   value
     .normalize("NFD")
@@ -29,7 +32,8 @@ export default function Field({ params }: { params: URLSearchParams }) {
   const selectedClass = params.get("class") as ClassName | null;
   const filter: Filter =
     selectedClass && classOrder.includes(selectedClass) ? selectedClass : "All";
-  const mode: Mode = params.get("view") === "cars" ? "cars" : "entries";
+  const view = params.get("view");
+  const mode: Mode = view === "cars" || view === "engines" ? view : "entries";
   const q = params.get("q") ?? "";
   const sort: Sort =
     params.get("sort") === "number"
@@ -50,7 +54,7 @@ export default function Field({ params }: { params: URLSearchParams }) {
       "field",
       {
         class: f === "All" ? undefined : f,
-        view: m === "cars" ? "cars" : undefined,
+        view: m === "entries" ? undefined : m,
         q: next.q === undefined ? q : next.q || undefined,
         sort: order === "grid" ? undefined : order,
       },
@@ -122,6 +126,13 @@ export default function Field({ params }: { params: URLSearchParams }) {
       );
     return result;
   })();
+  // In class order the list falls into three; any other order is one run.
+  const groups: { cls?: ClassName; list: typeof list }[] =
+    sort === "grid"
+      ? classOrder
+          .map((cls) => ({ cls, list: list.filter((e) => carById(e.carId)?.category === cls) }))
+          .filter((group) => group.list.length)
+      : [{ list }];
   const resultCount = mode === "entries" ? list.length : carList.length;
   const countIn = (c: Filter) =>
     c === "All"
@@ -133,9 +144,8 @@ export default function Field({ params }: { params: URLSearchParams }) {
         <h1>The 2026 field</h1>
         <p className="lead">
           {entries.length} entries in {cars.length} car designs, from the
-          provisional list of 5 May 2026. Filter by class or search for a team
-          or driver, then open any car. The pictures are colour studies, not
-          official artwork.
+          provisional list of 5 May 2026. The pictures are renders of this
+          site’s own models, not official artwork.
         </p>
       </div>
       <div className="toolbar">
@@ -146,7 +156,7 @@ export default function Field({ params }: { params: URLSearchParams }) {
               aria-pressed={filter === f}
               style={
                 {
-                  "--cls": f === "All" ? "var(--tricolor)" : classInfo[f].color,
+                  "--cls": f === "All" ? "var(--text)" : classInfo[f].color,
                 } as React.CSSProperties
               }
               onClick={() => update({ filter: f })}
@@ -157,14 +167,13 @@ export default function Field({ params }: { params: URLSearchParams }) {
           ))}
         </div>
         <div className="seg" role="group" aria-label="Show">
-          {(["entries", "cars"] as Mode[]).map((m) => (
+          {(["entries", "cars", "engines"] as Mode[]).map((m) => (
             <button
               key={m}
               aria-pressed={mode === m}
               onClick={() => update({ mode: m })}
             >
-              {m === "entries" ? <Hash size={15} /> : <CarFront size={16} />}
-              <span>{m === "entries" ? "Entries" : "Car designs"}</span>
+              {m === "entries" ? "Entries" : m === "cars" ? "Designs" : "Engines"}
             </button>
           ))}
         </div>
@@ -205,103 +214,90 @@ export default function Field({ params }: { params: URLSearchParams }) {
           ? resultCount === 1
             ? "entry"
             : "entries"
-          : resultCount === 1
-            ? "car design"
-            : "car designs"}
+          : `${mode === "cars" ? "car design" : "engine"}${resultCount === 1 ? "" : "s"}`}
         {filter !== "All" ? ` in ${filter}` : ""}
         {q ? ` matching “${q}”` : ""}
       </p>
-      {filter !== "All" && (
-        <div
-          className="class-banner"
-          style={{ "--cls": classInfo[filter].color } as React.CSSProperties}
-        >
-          <strong>{classInfo[filter].tagline}</strong>
-          <p>{classInfo[filter].text}</p>
-        </div>
-      )}
       {mode === "entries" ? (
-        <div className="entry-grid">
-          {list.map((e) => {
-            const car = carById(e.carId)!;
-            return (
-              <a
-                key={e.number}
-                className="entry-card"
-                style={
-                  { "--cls": classPanel[car.category] } as React.CSSProperties
-                }
-                {...linkProps("car", { car: car.id, entry: e.number })}
-              >
-                <StudyImage
-                  entry={e.number}
-                  alt={`Number ${e.number}, ${e.team} ${car.make} ${car.name} colour study`}
-                />
-                <div className="entry-body">
-                  <span className="plate">{e.number}</span>
-                  <div>
-                    <strong>
-                      {car.make} {car.name}
-                    </strong>
-                    <span className="entry-team">{e.team}</span>
-                  </div>
-                </div>
-                <p className="entry-crew">
-                  {e.drivers.map((d) => surname(d)).join(", ")}
-                </p>
-                <p className="entry-meta">
-                  <span className="cls-tag">{car.category}</span>
-                  {e.proAm && <span>Pro-Am</span>}
-                  <span>{e.nation}</span>
-                </p>
-              </a>
-            );
-          })}
-        </div>
+        groups.map((group) => (
+          <section key={group.cls ?? "all"} className="grid-class" style={group.cls && colour(group.cls)}>
+            {group.cls && (
+              <header>
+                <h2>{group.cls}</h2>
+                <p>{classInfo[group.cls].text}</p>
+              </header>
+            )}
+            <ol>
+              {group.list.map((e) => {
+                const car = carById(e.carId)!;
+                return (
+                  <li key={e.number}>
+                    <a style={colour(car.category)} {...linkProps("car", { car: car.id, entry: e.number })}>
+                      <span className="plate">{e.number}</span>
+                      <StudyImage side entry={e.number} alt="" />
+                      <strong>
+                        {car.make} {car.name}
+                      </strong>
+                      <span className="row-team">
+                        {e.team}
+                        <small>
+                          {e.nation}
+                          {e.proAm ? ", Pro-Am" : ""}
+                        </small>
+                      </span>
+                      <span className="row-crew">{e.drivers.map((d) => surname(d)).join(", ")}</span>
+                    </a>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ))
       ) : (
         <div className="model-grid">
-          {carList.map((c) => {
-            const list = entries.filter((e) => e.carId === c.id);
-            return (
-              <a
-                key={c.id}
-                className="model-card"
-                style={
-                  { "--cls": classPanel[c.category] } as React.CSSProperties
-                }
-                {...linkProps("car", { car: c.id })}
-              >
-                <StudyImage
-                  car={c.id}
-                  alt={`${c.make} ${c.name} colour study`}
-                />
+          {carList.map((c) => (
+            <a
+              key={c.id}
+              style={colour(c.category)}
+              {...linkProps("car", { car: c.id, inside: mode === "engines" ? "powertrain" : undefined })}
+            >
+              {mode === "engines" ? (
+                <span className="study-image engine-image">
+                  <img
+                    src={stillSmall(c.id, "engine")}
+                    width={960}
+                    height={540}
+                    alt={`${c.engine.label} on an engine stand`}
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </span>
+              ) : (
+                <StudyImage car={c.id} alt={`${c.make} ${c.name}`} />
+              )}
+              <h2>{mode === "engines" ? c.engine.label : `${c.make} ${c.name}`}</h2>
+              <p>
+                {mode === "engines" ? `${c.make} ${c.name}` : c.engine.label}. {platformLabel(c)},{" "}
+                {c.hybrid ? "hybrid" : "non-hybrid"}.
+              </p>
+              <p className="model-numbers">
                 <span className="cls-tag">{c.category}</span>
-                <h2>
-                  {c.make} {c.name}
-                </h2>
-                <p>
-                  {c.engine.label}. {platformLabel(c)},{" "}
-                  {c.hybrid ? "hybrid" : "non-hybrid"}.
-                </p>
-                <div className="model-numbers">
-                  {list.map((e) => (
-                    <span key={e.number} className="plate small">
-                      {e.number}
-                    </span>
-                  ))}
-                </div>
-              </a>
-            );
-          })}
+                {entries
+                  .filter((e) => e.carId === c.id)
+                  .map((e) => e.number)
+                  .join("  ")}
+              </p>
+            </a>
+          ))}
         </div>
       )}
       {((mode === "entries" && !list.length) ||
-        (mode === "cars" && !carList.length)) && (
+        (mode !== "entries" && !carList.length)) && (
         <div className="empty">
-          <h2>No {mode === "entries" ? "entries" : "car designs"} match</h2>
+          <h2>No {mode === "entries" ? "entries" : mode === "cars" ? "car designs" : "engines"} match</h2>
           <p>Try a car number, a manufacturer or a driver's surname.</p>
           <button
-            className="btn secondary"
+            className="btn"
             onClick={() => update({ q: "", filter: "All", sort: "grid" })}
           >
             Clear filters

@@ -28,7 +28,7 @@ export default function Lab() {
         exploded={Number(q.get("x") || 0)} xray={q.has("xray")} rules={q.has("rules")} focus={q.has("focus")} dims={q.has("dims")} spin={false}
         preset={(q.get("view") as Preset) || "three"} presetNonce={0} night={q.has("night")} fontsReady={fontsReady} pose={pose}
         exposure={q.get("exp") ? Number(q.get("exp")) : undefined}
-        bodyRemoved={q.has("strip")} wheelsRemoved={q.get("strip") === "all"} sectioned={q.has("section")}
+        bodyRemoved={q.has("strip")} wheelsRemoved={q.get("strip") === "all"} live={!q.has("still")} sectioned={q.has("section")}
         studio={(q.get("studio") as StudioMode) || undefined}
         backdrop={q.get("bg") ? `#${q.get("bg")}` : undefined} />
     </div>

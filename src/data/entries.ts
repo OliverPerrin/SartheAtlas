@@ -134,5 +134,24 @@ export function surname(name: string) {
   return i > 0 ? parts.slice(i).join(" ") : parts[parts.length - 1];
 }
 
-/** Race numbers on the home page's turntable. Each has a wide still from scripts/study-renders. */
-export const featuredEntries = ["50", "7", "12", "15", "93", "009", "22", "91"];
+/** The entry that stands for each design wherever the site shows the car itself. */
+export const faceOf: Record<string, string> = {
+  ferrari: "50",
+  toyota: "7",
+  cadillac: "12",
+  bmw: "15",
+  peugeot: "93",
+  aston: "007",
+  genesis: "17",
+  alpine: "35",
+  oreca: "22",
+  porsche: "92",
+  corvette: "33",
+  "296": "21",
+  ford: "77",
+  lexus: "78",
+  m4: "32",
+  mclaren: "10",
+  mercedes: "61",
+  vantage: "27",
+};

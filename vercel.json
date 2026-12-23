@@ -15,6 +15,15 @@
       ]
     },
     {
+      "source": "/(film|hero|models|photos|stills|studies)/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=2592000"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {

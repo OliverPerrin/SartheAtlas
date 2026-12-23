@@ -1,8 +1,5 @@
 import * as THREE from "three";
-import type { CircuitGround, WoodKind } from "../data/circuitGround.ts";
-import type { PreparedBuildings, PreparedMeshSection } from "../data/preparedBuildings.ts";
 import {
-  clamp,
   darkness,
   hourTint,
   mix,
@@ -17,17 +14,19 @@ import {
 } from "../data/sky.ts";
 import type { RGB } from "../data/sky.ts";
 import { sections } from "../data/track.ts";
-import { terrainElevationAt } from "../data/trackGeo.ts";
 import type { TrackGeo } from "../data/trackGeo.ts";
+import { roadHeight } from "../data/twin.ts";
+import type { TwinData } from "../data/twin.ts";
+import { createTwin } from "./twin.ts";
+import type { TwinModel } from "./twin.ts";
 
 /**
- * The circuit as a scale model: a cut block of the real ground with its woods,
- * roads and buildings, the lap laid into it, and the light of the hour.
+ * The circuit as a scale model: a cut block of the real ground, with the lap
+ * laid into it and the light of the hour.
  *
  * One unit is one metre, x east and z south of the track's origin, y up from
- * the lowest track elevation. Ground, woods, roads and buildings are sourced;
- * single trees stand where the woods are mapped, not where each tree grows, and
- * the asphalt has one nominal width.
+ * the lowest track elevation. Ground, road, trees and buildings come from the
+ * national laser scan and photographs, see tools/circuit-twin.
  */
 export const ROAD_HALF = 7;
 const RAD = Math.PI / 180;
@@ -37,282 +36,9 @@ const random = (seed: number) => () => {
 };
 const colour = (c: RGB, target: THREE.Color) => target.setRGB(...toLinear(c));
 
-function heightField(track: TrackGeo, box: CircuitGround["box"], step: number) {
-  const [west, north, east, south] = box;
-  const columns = Math.round((east - west) / step) + 1,
-    rows = Math.round((south - north) / step) + 1;
-  const dx = (east - west) / (columns - 1),
-    dz = (south - north) / (rows - 1);
-  const heights = new Float32Array(columns * rows);
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < columns; c++) {
-      const y = terrainElevationAt(track, west + c * dx, north + r * dz);
-      heights[r * columns + c] = (y ?? track.elevationBase) - track.elevationBase;
-    }
-  // The 50 m ground grid and the 10 m road profile disagree by a metre or two.
-  // Near the track the ground takes the road's height, so nothing pokes through.
-  const near = new Float32Array(columns * rows).fill(Infinity),
-    level = new Float32Array(columns * rows);
-  const reach = 130;
-  track.points.forEach(([x, z], i) => {
-    const elevation = track.elevations[i];
-    if (elevation === null || !Number.isFinite(elevation)) return;
-    const c0 = Math.max(0, Math.floor((x - reach - west) / dx)),
-      c1 = Math.min(columns - 1, Math.ceil((x + reach - west) / dx));
-    const r0 = Math.max(0, Math.floor((z - reach - north) / dz)),
-      r1 = Math.min(rows - 1, Math.ceil((z + reach - north) / dz));
-    for (let r = r0; r <= r1; r++)
-      for (let c = c0; c <= c1; c++) {
-        const d = Math.hypot(west + c * dx - x, north + r * dz - z),
-          k = r * columns + c;
-        if (d < near[k]) {
-          near[k] = d;
-          level[k] = elevation - track.elevationBase;
-        }
-      }
-  });
-  for (let k = 0; k < heights.length; k++)
-    if (near[k] < reach)
-      heights[k] = mix(level[k] - 0.4, heights[k], smooth(34, reach, near[k]));
-  const at = (x: number, z: number) => {
-    const c = clamp((x - west) / dx, 0, columns - 1.001),
-      r = clamp((z - north) / dz, 0, rows - 1.001);
-    const ci = Math.floor(c),
-      ri = Math.floor(r),
-      u = c - ci,
-      v = r - ri,
-      k = ri * columns + ci;
-    return mix(mix(heights[k], heights[k + 1], u), mix(heights[k + columns], heights[k + columns + 1], u), v);
-  };
-  return { columns, rows, dx, dz, heights, at };
-}
-type Field = ReturnType<typeof heightField>;
-
-/** Woods, roads and contour lines, painted once on the block's top. */
-function paintGround(ground: CircuitGround, field: Field, long: number) {
-  const [west, north, east, south] = ground.box;
-  const k = long / (south - north);
-  const canvas = document.createElement("canvas");
-  canvas.height = long;
-  canvas.width = Math.round((east - west) * k);
-  const c = canvas.getContext("2d")!;
-  const next = random(7);
-  c.fillStyle = "#8b9563";
-  c.fillRect(0, 0, canvas.width, canvas.height);
-  // A little unevenness, as on painted card. It stands for nothing.
-  for (let i = 0; i < 520; i++) {
-    const r = (60 + next() * 260) * k,
-      x = next() * canvas.width,
-      y = next() * canvas.height;
-    const g = c.createRadialGradient(x, y, 0, x, y, r);
-    const tone = next() > 0.5 ? "190 178 118" : "98 118 76";
-    g.addColorStop(0, `rgb(${tone} / 0.16)`);
-    g.addColorStop(1, `rgb(${tone} / 0)`);
-    c.fillStyle = g;
-    c.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  c.setTransform(k, 0, 0, k, -west * k, -north * k);
-  // Contours every 5 m of height, from the same ground as the block.
-  for (let level = 5; level < 60; level += 5) {
-    c.beginPath();
-    for (let r = 0; r < field.rows - 1; r++)
-      for (let q = 0; q < field.columns - 1; q++) {
-        const i = r * field.columns + q;
-        const corner = [field.heights[i], field.heights[i + 1], field.heights[i + field.columns + 1], field.heights[i + field.columns]];
-        const x = west + q * field.dx,
-          z = north + r * field.dz;
-        const spots = [[x, z], [x + field.dx, z], [x + field.dx, z + field.dz], [x, z + field.dz]];
-        const cut: [number, number][] = [];
-        for (let e = 0; e < 4; e++) {
-          const a = corner[e] - level,
-            b = corner[(e + 1) % 4] - level;
-          if (a < 0 === b < 0) continue;
-          const t = a / (a - b),
-            f = (e + 1) % 4;
-          cut.push([mix(spots[e][0], spots[f][0], t), mix(spots[e][1], spots[f][1], t)]);
-        }
-        if (cut.length >= 2) {
-          c.moveTo(...cut[0]);
-          c.lineTo(...cut[1]);
-        }
-      }
-    c.lineWidth = level % 10 ? 2.2 : 3.6;
-    c.strokeStyle = "rgb(74 78 48 / 0.34)";
-    c.stroke();
-  }
-  const tones: Record<WoodKind, string> = {
-    pine: "#4c5c40",
-    broad: "#5c6d45",
-    mixed: "#546542",
-    heath: "#8f9566",
-    hedge: "#62734a",
-  };
-  for (const { kind, rings } of ground.woods) {
-    trace(c, rings);
-    c.fillStyle = tones[kind];
-    c.fill("evenodd");
-  }
-  c.lineCap = c.lineJoin = "round";
-  for (const [extra, style] of [[5, "rgb(82 80 58 / 0.42)"], [1.5, "#ece5d4"]] as const)
-    for (const { width, line } of ground.roads) {
-      c.beginPath();
-      line.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
-      c.lineWidth = width + extra;
-      c.strokeStyle = style;
-      c.stroke();
-    }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.flipY = false;
-  texture.anisotropy = 8;
-  return texture;
-}
-function trace(c: CanvasRenderingContext2D, rings: [number, number][][]) {
-  c.beginPath();
-  for (const ring of rings) {
-    ring.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
-    c.closePath();
-  }
-}
-
-/** Where trees stand: inside the mapped woods and hedges, clear of any road. */
-function plantTrees(ground: CircuitGround, track: TrackGeo, spacing: number) {
-  const [west, north, east, south] = ground.box;
-  const cell = 4;
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.ceil((east - west) / cell);
-  canvas.height = Math.ceil((south - north) / cell);
-  const c = canvas.getContext("2d", { willReadFrequently: true })!;
-  c.setTransform(1 / cell, 0, 0, 1 / cell, -west / cell, -north / cell);
-  const code: Record<WoodKind, string> = {
-    pine: "#ff0000",
-    broad: "#00ff00",
-    mixed: "#ffff00",
-    heath: "#000000",
-    hedge: "#0000ff",
-  };
-  for (const { kind, rings } of ground.woods) {
-    trace(c, rings);
-    c.fillStyle = code[kind];
-    c.fill("evenodd");
-  }
-  c.strokeStyle = "#000";
-  c.lineJoin = "round";
-  for (const { width, line } of ground.roads) {
-    c.beginPath();
-    line.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
-    c.lineWidth = width + 9;
-    c.stroke();
-  }
-  c.beginPath();
-  track.points.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
-  c.closePath();
-  c.lineWidth = 46;
-  c.stroke();
-  const mask = c.getImageData(0, 0, canvas.width, canvas.height).data;
-  const pine: number[] = [],
-    broad: number[] = [];
-  const next = random(41);
-  const sow = (gap: number, want: (r: number, g: number, b: number) => number) => {
-    for (let z = north + gap / 2; z < south - 12; z += gap)
-      for (let x = west + gap / 2; x < east - 12; x += gap) {
-        const px = x + (next() - 0.5) * gap * 0.9,
-          pz = z + (next() - 0.5) * gap * 0.9;
-        if (px < west + 9 || pz < north + 9) continue;
-        const i = (Math.floor((pz - north) / cell) * canvas.width + Math.floor((px - west) / cell)) * 4;
-        const kind = want(mask[i], mask[i + 1], mask[i + 2]);
-        if (kind) (kind === 1 ? pine : broad).push(px, pz);
-      }
-  };
-  sow(spacing, (r, g) => (r > 200 && g < 60 ? 1 : g > 200 && r < 60 ? 2 : r > 200 && g > 200 ? (next() > 0.5 ? 1 : 2) : 0));
-  sow(spacing * 0.6, (r, g, b) => (b > 150 && r < 80 && g < 80 && next() > 0.45 ? 2 : 0));
-  return { pine, broad };
-}
-
-function treeMesh(spots: number[], field: Field, pine: boolean) {
-  const shape: THREE.BufferGeometry = pine
-    ? new THREE.ConeGeometry(0.62, 2, 6, 1, true).translate(0, 1, 0).toNonIndexed()
-    : new THREE.IcosahedronGeometry(1, 0).scale(0.92, 0.86, 0.92).translate(0, 0.8, 0);
-  shape.computeVertexNormals();
-  const mesh = new THREE.InstancedMesh(
-    shape,
-    new THREE.MeshLambertMaterial({ side: pine ? THREE.DoubleSide : THREE.FrontSide }),
-    spots.length / 2,
-  );
-  const next = random(pine ? 3 : 9);
-  const place = new THREE.Matrix4(),
-    turn = new THREE.Quaternion(),
-    up = new THREE.Vector3(0, 1, 0),
-    at = new THREE.Vector3(),
-    size = new THREE.Vector3(),
-    tone = new THREE.Color();
-  for (let i = 0; i < spots.length / 2; i++) {
-    const x = spots[i * 2],
-      z = spots[i * 2 + 1];
-    const s = 0.75 + next() * 0.6;
-    at.set(x, field.at(x, z) - 0.5, z);
-    size.set(8.6 * s, 7.6 * s * (0.85 + next() * 0.35), 8.6 * s);
-    mesh.setMatrixAt(i, place.compose(at, turn.setFromAxisAngle(up, next() * 6.28), size));
-    tone.setHSL(
-      pine ? 0.31 + next() * 0.05 : 0.235 + next() * 0.06,
-      pine ? 0.2 + next() * 0.08 : 0.3 + next() * 0.12,
-      pine ? 0.2 + next() * 0.07 : 0.29 + next() * 0.1,
-    );
-    mesh.setColorAt(i, tone);
-  }
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  return mesh;
-}
-
-function block(field: Field, ground: CircuitGround, top: THREE.Texture) {
-  const [west, north] = ground.box;
-  const { columns, rows, dx, dz, heights } = field;
-  const position = new Float32Array(columns * rows * 3),
-    uv = new Float32Array(columns * rows * 2);
-  const index: number[] = [];
-  for (let r = 0; r < rows; r++)
-    for (let c = 0; c < columns; c++) {
-      const i = r * columns + c;
-      position.set([west + c * dx, heights[i], north + r * dz], i * 3);
-      uv.set([c / (columns - 1), r / (rows - 1)], i * 2);
-      if (r < rows - 1 && c < columns - 1)
-        index.push(i, i + columns, i + 1, i + 1, i + columns, i + columns + 1);
-    }
-  const surface = new THREE.BufferGeometry();
-  surface.setAttribute("position", new THREE.BufferAttribute(position, 3));
-  surface.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-  surface.setIndex(index);
-  surface.computeVertexNormals();
-  const soil = new THREE.MeshStandardMaterial({ map: top, roughness: 1 });
-  // Fine grain, so the painted top still reads as ground from the road.
-  soil.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 vGround;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGround = position.xz;");
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-        varying vec2 vGround;
-        float speck(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }
-        float grain(vec2 p) {
-          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(speck(i), speck(i + vec2(1, 0)), f.x), mix(speck(i + vec2(0, 1)), speck(i + vec2(1, 1)), f.x), f.y);
-        }`,
-      )
-      .replace(
-        "#include <map_fragment>",
-        `#include <map_fragment>
-        float far = clamp(length(fwidth(vGround)) * 0.8, 0.0, 1.0);
-        diffuseColor.rgb *= 0.82 + 0.16 * grain(vGround / 31.0) + 0.12 * grain(vGround / 7.0)
-          + (1.0 - far) * (0.22 * grain(vGround / 0.9) + 0.16 * grain(vGround / 0.22) - 0.19);`,
-      );
-  };
-  const land = new THREE.Mesh(surface, soil);
-  land.receiveShadow = true;
-
-  // The cut sides, with a few beds of earth across them.
+/** The sides of the cut, with a few beds of earth across them. */
+function cutSides({ grid }: TwinModel) {
+  const { heights, across: columns, down: rows, dx, dz, west, north } = grid;
   const low = heights.reduce((a, b) => Math.min(a, b), Infinity) - 62;
   const rim: [number, number, number][] = [];
   for (let c = 0; c < columns - 1; c++) rim.push([0, c, 0]);
@@ -350,11 +76,11 @@ function block(field: Field, ground: CircuitGround, top: THREE.Texture) {
     flat,
     new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }),
   );
-  return { land, edge, low };
+  return { edge, low };
 }
 
 /** The lap: asphalt of one width close up, a broad coloured line from afar. */
-function ribbon(track: TrackGeo, speeds: (fraction: number) => RGB) {
+function ribbon(track: TrackGeo, twin: TwinData, speeds: (fraction: number) => RGB) {
   const n = track.points.length;
   const position: number[] = [],
     out: number[] = [],
@@ -363,16 +89,13 @@ function ribbon(track: TrackGeo, speeds: (fraction: number) => RGB) {
     speed: number[] = [],
     index: number[] = [];
   const tint = new THREE.Color();
-  let last = 0;
   for (let i = 0; i <= n; i++) {
     const [x, z] = track.points[i % n];
     const [ax, az] = track.points[(i - 1 + n) % n],
       [bx, bz] = track.points[(i + 1) % n];
     const long = Math.hypot(bx - ax, bz - az) || 1;
-    const elevation = track.elevations[i % n];
-    const y = elevation === null ? last : elevation - track.elevationBase;
-    last = y;
     const fraction = track.cum[i % n] / track.length;
+    const y = roadHeight(twin, fraction);
     const section = sections.find((s) => fraction >= s.from && fraction < s.to) ?? sections[0];
     for (const s of [-1, 1]) {
       position.push(x, y, z);
@@ -513,13 +236,32 @@ function skyDome() {
       vertexShader: `varying vec3 way; void main() { way = position;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `uniform vec3 zenith, horizon, glow, sun; uniform float low, shown; varying vec3 way;
+        float speck(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float puff(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(speck(i), speck(i + vec2(1, 0)), f.x), mix(speck(i + vec2(0, 1)), speck(i + vec2(1, 1)), f.x), f.y);
+        }
+        float clouds(vec2 p) {
+          float v = 0.0, a = 0.5;
+          for (int k = 0; k < 5; k++) { v += a * puff(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; }
+          return v;
+        }
         void main() {
           vec3 d = normalize(way);
           vec3 c = mix(horizon, zenith, pow(clamp(d.y * 1.9, 0.0, 1.0), 0.72));
           float near = max(0.0, dot(d, sun));
           c += glow * low * (pow(near, 18.0) * 0.55 + pow(near, 180.0) * 0.8);
+          // A few fair-weather clouds, lit from the sun's side.
+          if (d.y > 0.02) {
+            vec2 over = d.xz / (d.y + 0.12) * 1.5;
+            float here = clouds(over), towards_ = clouds(over + sun.xz * 0.22);
+            float cover = smoothstep(0.50, 0.74, here) * smoothstep(0.02, 0.2, d.y);
+            vec3 lit = mix(horizon, vec3(max(horizon.r, max(horizon.g, horizon.b))) * 1.25, 0.55) + glow * low * 0.5;
+            c = mix(c, lit * (1.0 - 0.45 * smoothstep(-0.05, 0.22, towards_ - 0.5)), cover * 0.75);
+          }
           c += vec3(1.0, 0.92, 0.75) * smoothstep(0.99972, 0.99985, near) * step(-0.02, sun.y) * 6.0;
-          gl_FragColor = vec4(c, shown);
+          // Below the horizon only the haze over the furthest ground.
+          gl_FragColor = vec4(c, shown * smoothstep(-0.075, -0.004, d.y));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -575,22 +317,21 @@ const towards = (bearing: number, height: number, target: THREE.Vector3) =>
 
 export function createDiorama(
   track: TrackGeo,
-  ground: CircuitGround,
+  data: TwinData,
   speeds: (fraction: number) => RGB,
   light: boolean,
+  onChange: () => void,
+  finer?: Parameters<typeof createTwin>[1]["finer"],
 ) {
-  const field = heightField(track, ground.box, light ? 26 : 16);
-  const top = paintGround(ground, field, light ? 2048 : 4096);
-  const trees = plantTrees(ground, track, light ? 27 : 18);
-  const [west, north, east, south] = ground.box;
-  const centre = new THREE.Vector3((west + east) / 2, 0, (north + south) / 2);
-  const reach = Math.hypot(east - west, south - north) / 2;
-
-  /** Everything the exaggerated height applies to. */
-  const relief = new THREE.Group();
-  const { land, edge, low } = block(field, ground, top);
-  const lap = ribbon(track, speeds);
-  relief.add(land, edge, treeMesh(trees.pine, field, true), treeMesh(trees.broad, field, false), lap.lap, lap.glow);
+  const twin = createTwin(data, { light, onChange, finer });
+  const { west, north, width, depth, columns, rows } = data.tiles;
+  const long = width * columns,
+    deep = depth * rows;
+  const centre = new THREE.Vector3(west + long / 2, 0, north + deep / 2);
+  const reach = Math.hypot(long, deep) / 2;
+  const { edge, low } = cutSides(twin);
+  const lap = ribbon(track, data, speeds);
+  const lapLine = new THREE.Group().add(lap.lap, lap.glow);
 
   const sun = new THREE.DirectionalLight(0xffffff, 3);
   sun.castShadow = true;
@@ -603,8 +344,7 @@ export function createDiorama(
   const fog = new THREE.Fog(0x000000, 1e5, 1e6);
   // The followed car's headlamps, as one real light on the road and the trees.
   const lamps = new THREE.SpotLight(0xe8efff, 0, 260, 0.5, 0.75, 1.1);
-  const group = new THREE.Group().add(sky.group, relief, sun, sun.target, fill, lamps, lamps.target);
-  const windows = { value: 0 };
+  const group = new THREE.Group().add(sky.group, twin.group, edge, lapLine, sun, sun.target, fill, lamps, lamps.target);
 
   const c1 = new THREE.Color(),
     way = new THREE.Vector3(),
@@ -612,48 +352,17 @@ export function createDiorama(
 
   return {
     group,
-    relief,
+    twin,
     fog,
     centre,
     low,
-    heightAt: field.at,
+    /** The cut sides of the block, for the model on its table. */
+    edge,
+    heightAt: twin.heightAt,
+    /** Height of the road at a fraction of the lap. */
+    roadAt: (fraction: number) => roadHeight(data, fraction),
     lapUniforms: lap.uniforms,
-    /** Buildings follow later: they are a separate download. */
-    addBuildings(data: PreparedBuildings) {
-      const geometry = (section: PreparedMeshSection) =>
-        new THREE.BufferGeometry()
-          .setAttribute("position", new THREE.BufferAttribute(section.positions, 3))
-          .setAttribute("normal", new THREE.BufferAttribute(section.normals, 3))
-          .setIndex(new THREE.BufferAttribute(section.indices, 1));
-      const material = new THREE.MeshStandardMaterial({ color: "#ded7c8", roughness: 0.9, side: THREE.DoubleSide });
-      // After dark a scatter of lit windows on the walls. Decoration.
-      material.onBeforeCompile = (shader) => {
-        shader.uniforms.uWindows = windows;
-        shader.vertexShader = shader.vertexShader
-          .replace("#include <common>", "#include <common>\nvarying vec3 vSpot; varying float vWall;")
-          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSpot = position * 10.0; vWall = 1.0 - abs(normal.y);");
-        shader.fragmentShader = shader.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform float uWindows; varying vec3 vSpot; varying float vWall;")
-          .replace(
-            "#include <emissivemap_fragment>",
-            `#include <emissivemap_fragment>
-            vec3 room = floor(vec3((vSpot.x + vSpot.z) / 4.5, vSpot.y / 3.2, (vSpot.x - vSpot.z) / 40.0));
-            float lit = step(0.7, fract(sin(dot(room, vec3(12.9898, 78.233, 37.719))) * 43758.5453));
-            vec2 pane = abs(fract(vec2((vSpot.x + vSpot.z) / 4.5, vSpot.y / 3.2)) - 0.5);
-            float glass = step(pane.x, 0.27) * step(pane.y, 0.24);
-            totalEmissiveRadiance += vec3(1.0, 0.62, 0.26) * uWindows * smoothstep(0.7, 0.95, vWall) * (0.03 + lit * glass);`,
-          );
-      };
-      for (const section of [data.solid, data.footprint]) {
-        if (!section.indices.length) continue;
-        const mesh = new THREE.Mesh(geometry(section), material);
-        mesh.scale.setScalar(1 / data.manifest.sceneScale);
-        mesh.castShadow = section === data.solid;
-        mesh.receiveShadow = true;
-        relief.add(mesh);
-      }
-      sun.shadow.needsUpdate = true;
-    },
+    lapLine,
     /**
      * Light the model for an hour. `open` is 0 for the model in the studio and
      * 1 for the view from the road, under the sky; `focus` is what the shadows
@@ -668,7 +377,7 @@ export function createDiorama(
       if (height > -2.4) {
         towards(sunBearing(race), Math.max(height, 5), way);
         colour(hourTint(race), sun.color).lerp(c1.setRGB(1, 1, 1), 0.35 * smooth(8, 40, height));
-        sun.intensity = mix(4.3, 3.1, smooth(6, 40, height)) * bright;
+        sun.intensity = mix(4.3, 3.1, smooth(6, 40, height)) * bright * mix(1, 1.32, open);
       } else {
         towards(moonBearing(race) + 30, 42, way);
         sun.color.setRGB(0.42, 0.55, 1);
@@ -688,13 +397,16 @@ export function createDiorama(
       sun.shadow.needsUpdate = true;
 
       colour(mixRGB(tones.zenith, tones.horizon, 0.45), fill.color);
-      fill.color.lerp(c1.setRGB(1, 1, 1), 0.25 * bright);
-      fill.groundColor.copy(fill.color).multiplyScalar(0.4);
-      fill.intensity = mix(0.75, 1.15, bright) + 1.3 * dark;
+      fill.color.lerp(c1.setRGB(1, 1, 1), 0.5 * bright);
+      fill.groundColor.copy(fill.color).multiplyScalar(0.55);
+      // Between day and night there is still light in the sky.
+      const twilight = (1 - bright) * (1 - dark);
+      fill.intensity = (mix(0.75, 1.15, bright) + 1.3 * dark + 1.5 * twilight) * mix(1.25, 1.36, open);
+
+      twin.setNight(2.2 * smooth(-5, 4, -height), c1.copy(fill.color).multiplyScalar(fill.intensity));
 
       lap.uniforms.uLit.value = mix(0.42, 0.95, dark) * mix(1, 0.6, open);
       lap.uniforms.uHalo.value = mix(0.1, 0.5, dark) * (1 - open);
-      windows.value = 2.4 * smooth(-5, 4, -height);
 
       colour(tones.zenith, sky.uniforms.zenith.value);
       colour(tones.horizon, sky.uniforms.horizon.value);
@@ -707,16 +419,18 @@ export function createDiorama(
       sky.moon.material.opacity = smooth(0.05, 0.6, dark) * open;
       (sky.stars.material as THREE.PointsMaterial).opacity = dark * open;
       sky.group.visible = open > 0.01;
+      twin.country.visible = open > 0.5;
       fog.color.copy(sky.uniforms.horizon.value);
-      fog.near = open > 0.5 ? 160 : 1e5;
-      fog.far = open > 0.5 ? 2400 : 1e6;
+      fog.near = open > 0.5 ? 220 : 1e5;
+      fog.far = open > 0.5 ? 3600 : 1e6;
     },
     /** Put the headlamps on a car, or switch them off with `power` 0. */
     aimLamps(x: number, y: number, z: number, heading: number, power: number) {
       lamps.intensity = power * 900;
       if (!power) return;
-      lamps.position.set(x + Math.cos(heading) * 1.2, y + 1.1, z + Math.sin(heading) * 1.2);
-      lamps.target.position.set(x + Math.cos(heading) * 40, y - 0.6, z + Math.sin(heading) * 40);
+      // Higher than real lamps and dipped, so that it lights the road more than the trees.
+      lamps.position.set(x + Math.cos(heading) * 1.2, y + 2.6, z + Math.sin(heading) * 1.2);
+      lamps.target.position.set(x + Math.cos(heading) * 40, y - 9, z + Math.sin(heading) * 40);
     },
     /** The sky keeps its distance from the eye. */
     follow(eye: THREE.Vector3) {
@@ -724,13 +438,12 @@ export function createDiorama(
       sky.group.scale.setScalar(9000);
     },
     dispose() {
+      twin.dispose();
       group.traverse((object) => {
         const mesh = object as THREE.Mesh;
         mesh.geometry?.dispose?.();
         for (const m of [mesh.material].flat()) m?.dispose?.();
-        if (object instanceof THREE.InstancedMesh) object.dispose();
       });
-      top.dispose();
       sky.moon.material.map?.dispose();
       sun.shadow.map?.dispose();
     },

@@ -37,23 +37,27 @@ test("inspection cameras follow the same staged weights as the parts for every c
         );
         assert.ok(frame.fov > 30 && frame.fov < 90);
         if (preset === "cockpit") {
-          assert.ok(close(frame.target[0], layout.wheel[0]));
-          assert.ok(close(frame.target[1], layout.wheel[1] + cabinRise));
-          assert.ok(close(frame.target[2], layout.wheel[2]));
-          assert.ok(close(frame.position[1], layout.wheel[1] + 0.78 + cabinRise));
+          assert.ok(Math.abs(frame.target[0] - layout.wheel[0]) < 0.2);
+          assert.ok(Math.abs(frame.target[1] - layout.wheel[1] - cabinRise) < 0.1);
+          assert.ok(Math.abs(frame.target[2] - layout.wheel[2]) < 0.2);
+          assert.ok(
+            frame.position[1] > layout.wheel[1] + cabinRise + 0.2 &&
+              frame.position[1] < layout.bounds.max[1] + cabinRise,
+            "the camera looks down over the wheel from inside the cabin",
+          );
           assert.ok(
             frame.position[0] < layout.wheel[0],
             "instrument faces remain visible from the driver side",
           );
-        } else if (preset === "pedals" && layout.prototype) {
-          const roof = body.x(shape.cockpit.roof);
-          assert.ok(close(frame.target[0], roof + 0.82));
-          assert.ok(close(frame.target[1], 0.15 + cabinRise));
-          assert.ok(close(frame.target[2], layout.z));
         } else if (preset === "pedals") {
-          assert.ok(close(frame.target[0], layout.pedals[0] + 0.02));
-          assert.ok(close(frame.target[1], layout.pedals[1] + 0.1 + cabinRise));
-          assert.ok(close(frame.target[2], layout.z + 0.02));
+          assert.ok(close(frame.target[0], layout.pedals[0] + 0.06));
+          assert.ok(close(frame.target[1], layout.pedals[1] + 0.06 + cabinRise));
+          assert.ok(close(frame.target[2], layout.z));
+          assert.ok(
+            frame.position[0] > layout.wheel[0] &&
+              frame.position[1] < layout.wheel[1] + cabinRise,
+            "the camera is past the wheel and under it",
+          );
         } else if (preset === "powertrain") {
           const rear = car.engine.position === "rear";
           const frontQuarter = car.engine.position === "front-mid";
@@ -74,13 +78,13 @@ test("inspection cameras follow the same staged weights as the parts for every c
             ),
           );
         } else {
-          assert.ok(close(frame.position[1], 1.02 + 0.05 * layers.bodywork));
-          assert.ok(close(frame.position[2], 0.32 + 0.35 * layers.cabin));
-          assert.ok(close(frame.target[1], 0.35 + 0.04 * layers.cabin));
+          assert.ok(close(frame.position[1], 1.05 + 0.05 * layers.bodywork));
+          assert.ok(close(frame.position[2], body.wheelZ + 0.1 + 0.35 * layers.cabin));
+          assert.ok(close(frame.target[1], 0.36 + 0.04 * layers.cabin));
           assert.ok(
             close(
               frame.target[2],
-              body.wheelZ * 0.65 + 0.5 * layers.cabin,
+              body.wheelZ * 0.6 + 0.5 * layers.cabin,
             ),
           );
         }

@@ -460,8 +460,8 @@ export default function Circuit({ params }: { params: URLSearchParams }) {
             downforce, power, drag and braking for each class, trimmed to a
             typical race lap (
             {classOrder.map((c) => `${c} ${fmt(lapTargets[c].lap)}`).join(", ")}
-            ). It is not telemetry. The aerial atlas uses IGN orthophotography,
-            sourced terrain and mapped building footprints.{" "}
+            ). It is not telemetry. Ground, trees and buildings come from IGN's
+            laser scan and aerial photographs.{" "}
             <a
               href="https://www.openstreetmap.org/copyright"
               target="_blank"

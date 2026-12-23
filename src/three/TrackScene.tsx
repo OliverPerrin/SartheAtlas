@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { KeepPace } from "./KeepPace";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import type { OrbitControls as OrbitImpl } from "three-stdlib";
-import { Compass, Minus, Mountain, Plus } from "lucide-react";
+import { Compass, Minus, Plus } from "lucide-react";
 import type { ClassName } from "../data/cars.ts";
 import { classOrder } from "../data/cars.ts";
-import { loadGround } from "../data/circuitGround.ts";
-import type { CircuitGround } from "../data/circuitGround.ts";
 import { lapGaps } from "../data/lapGaps.ts";
-import { fractionAtTime, speedAt, speedModel } from "../data/lapModel.ts";
-import { loadPreparedBuildings } from "../data/preparedBuildings.ts";
+import { speedAt, speedModel } from "../data/lapModel.ts";
+import { loadTwin } from "../data/twin.ts";
 import { onRaceHour, phaseOf, raceHour } from "../data/racePhase.ts";
 import { clamp, darkness, mix, smooth, sunHeight } from "../data/sky.ts";
 import { lapTargets } from "../data/track.ts";
@@ -26,7 +25,6 @@ import { SceneBoundary } from "./CarScene.tsx";
 import { createDiorama, ROAD_HALF } from "./diorama.ts";
 import type { Diorama } from "./diorama.ts";
 import { createLightCars } from "./lightCars.ts";
-import type { DroneCarState } from "./lightCars.ts";
 import RailButton from "../components/RailButton.tsx";
 import "../components/CircuitPins.css";
 import "./TrackScene.css";
@@ -64,21 +62,20 @@ type Props = {
 /** The same lens as the aerial map, so both views frame the lap alike. */
 const LENS = (2 * Math.atan(1 / 3) * 180) / Math.PI;
 const ROAD_LENS = 58;
-export const RELIEF = 3;
 
 type Hands = { zoom: (by: number) => void };
 
 function Model({
   diorama,
   pinLayer,
-  relief,
   hands,
+  redraw,
   ...p
 }: Props & {
   diorama: Diorama;
   pinLayer: RefObject<HTMLDivElement | null>;
-  relief: number;
   hands: RefObject<Hands | null>;
+  redraw: RefObject<() => void>;
 }) {
   const { camera, size, scene, invalidate, gl } = useThree();
   const controls = useRef<OrbitImpl>(null);
@@ -94,7 +91,6 @@ function Model({
     goal: null as { at: THREE.Vector3; look: THREE.Vector3 } | null,
     placed: false,
     open: p.cam === "follow" ? 1 : 0,
-    height: p.cam === "follow" ? 1 : relief,
     heading: null as number | null,
     lit: "",
     shadowAt: new THREE.Vector3(Infinity, 0, 0),
@@ -112,6 +108,12 @@ function Model({
     };
   }, [scene, gl, diorama]);
   useEffect(() => onRaceHour(() => invalidate()), [invalidate]);
+  useEffect(() => {
+    redraw.current = () => {
+      eye.current.lit = "";
+      invalidate();
+    };
+  }, [redraw, invalidate]);
 
   // Signs and plates are page elements laid over the picture.
   const signs = useMemo(() => {
@@ -163,7 +165,7 @@ function Model({
     let look: THREE.Vector3, distance: number, tilt: number;
     if (spot != null) {
       const at = pointAt(track, spot);
-      look = new THREE.Vector3(at.x, at.y * relief, at.z);
+      look = new THREE.Vector3(at.x, diorama.roadAt(spot), at.z);
       distance = 1150;
       tilt = 57;
       // Step back along the ground until the corner stands where it should.
@@ -174,7 +176,7 @@ function Model({
       look.z += Math.cos(turn) * back;
     } else {
       const fit = fitLap(track, { ...frame, pitch: 50 });
-      look = new THREE.Vector3(fit.x, 20 * relief, fit.z);
+      look = new THREE.Vector3(fit.x, 20, fit.z);
       distance = (1.5 * size.height) / fit.scale;
       tilt = 50;
     }
@@ -193,7 +195,7 @@ function Model({
       eye.current.goal = null;
     } else eye.current.goal = { at, look };
     invalidate();
-  }, [cam, activeCorner, focusFraction, cameraReset, track, relief, size.width, size.height, camera, invalidate]);
+  }, [cam, activeCorner, focusFraction, cameraReset, track, diorama, size.width, size.height, camera, invalidate]);
 
   useEffect(() => {
     hands.current = {
@@ -212,7 +214,6 @@ function Model({
     () => ({
       a: new THREE.Vector3(),
       b: new THREE.Vector3(),
-      states: classOrder.map(() => ({ x: 0, z: 0, heading: 0, visible: false })) as DroneCarState[],
     }),
     [],
   );
@@ -225,36 +226,20 @@ function Model({
     const riding = props.cam === "follow";
     const lens = camera as THREE.PerspectiveCamera;
 
-    // The height of the model eases to life size when the eye goes down to the road.
-    const goalHeight = riding ? 1 : relief;
-    const before = e.height;
-    e.height += (goalHeight - e.height) * (1 - Math.exp(-dt * 5));
-    if (Math.abs(e.height - goalHeight) < 0.004) e.height = goalHeight;
     e.open += ((riding ? 1 : 0) - e.open) * (1 - Math.exp(-dt * 5));
     if (Math.abs(e.open - (riding ? 1 : 0)) < 0.004) e.open = riding ? 1 : 0;
-    diorama.relief.scale.y = e.height;
-    const moving = before !== e.height || (e.open !== 0 && e.open !== 1);
+    const opening = e.open !== 0 && e.open !== 1;
 
     // Cars: the same rig, line and clock as the aerial map.
     const frame = rig.place(props.clock.current, props.follow, props.visible);
-    const states = rig.states();
     const distance = controls.current ? camera.position.distanceTo(controls.current.target) : 9999;
-    const heights: number[] = [];
-    classOrder.forEach((cls, i) => {
-      const model = speedModel(props.track, cls);
-      const f = fractionAtTime(model, props.clock.current + lapGaps[cls], props.track.length);
-      const rear = pointAt(props.track, f - 10 / props.track.length),
-        front = pointAt(props.track, f + 10 / props.track.length);
-      const y = pointAt(props.track, f).y * e.height + diorama.lapUniforms.uLift.value * e.height + 0.05;
-      heights.push(y);
-      Object.assign(scratch.states[i], states[i], {
-        x: frame.x + states[i].x,
-        z: frame.z + states[i].z,
-        y,
-        pitch: Math.atan2((front.y - rear.y) * e.height, Math.hypot(front.x - rear.x, front.z - rear.z)),
-        visible: props.visible[cls] && (riding || distance < 2600),
-      });
+    const states = rig.standing(frame, diorama.roadAt);
+    const lifted = riding ? 0 : diorama.lapUniforms.uLift.value;
+    states.forEach((state, i) => {
+      state.y! += lifted;
+      state.visible = props.visible[classOrder[i]] && (riding || distance < 2600);
     });
+    const heights = states.map((state) => state.y!);
     const me = classOrder.indexOf(props.follow);
 
     if (riding) {
@@ -271,7 +256,7 @@ function Model({
         frame.z - Math.sin(e.heading) * 11.5,
       );
       // Never under the brow of a hill behind the car.
-      const floor = diorama.heightAt(camera.position.x, camera.position.z) * e.height + 2;
+      const floor = diorama.heightAt(camera.position.x, camera.position.z) + 2;
       camera.position.y = Math.max(camera.position.y, floor);
       camera.lookAt(frame.x + Math.cos(e.heading) * 14, y + 1.3, frame.z + Math.sin(e.heading) * 14);
       e.placed = false;
@@ -299,13 +284,17 @@ function Model({
     }
     camera.updateMatrixWorld();
     diorama.follow(camera.position);
+    if (riding) diorama.twin.comeClose();
+    const fading = diorama.twin.update(camera.position, dt, riding ? 2700 : undefined);
 
     // The lap keeps a readable width on screen, down to the width of the road.
     const half = riding ? ROAD_HALF : clamp(distance * 0.0042, ROAD_HALF + 1, 34);
     const u = diorama.lapUniforms;
+    // From the road the photographed asphalt is enough.
+    diorama.lapLine.visible = !riding;
     u.uHalf.value = half;
     u.uFar.value = riding ? 0 : 1;
-    u.uLift.value = riding ? 0.06 : 0.3 + half * 0.05;
+    u.uLift.value = riding ? 0 : 0.3 + half * 0.05;
     u.uSpeed.value += ((props.mode === "speed" ? 1 : 0) - u.uSpeed.value) * (1 - Math.exp(-dt * 7));
     if (Math.abs(u.uSpeed.value - (props.mode === "speed" ? 1 : 0)) < 0.01)
       u.uSpeed.value = props.mode === "speed" ? 1 : 0;
@@ -313,7 +302,7 @@ function Model({
     // Light and shadow are redrawn only when something they depend on moves.
     const race = raceHour();
     const focus = riding ? scratch.a.set(frame.x, heights[me], frame.z) : undefined;
-    const lit = `${race.toFixed(2)} ${riding} ${e.open.toFixed(3)} ${e.height.toFixed(3)}`;
+    const lit = `${race.toFixed(2)} ${riding} ${e.open.toFixed(3)}`;
     if (lit !== e.lit || (focus && focus.distanceTo(e.shadowAt) > 90)) {
       e.lit = lit;
       if (focus) e.shadowAt.copy(focus);
@@ -324,7 +313,7 @@ function Model({
     // Drawn oversize from afar, true size from the road.
     const scale = riding ? 1 : mix(1.2, 9, smooth(80, 2600, distance));
     scratch.b.copy(camera.position).sub(scratch.a.set(frame.x, heights[me], frame.z)).normalize();
-    cars.current?.update(dt || 0.016, phaseOf(race), scratch.states, scale, scratch.b);
+    cars.current?.update(dt || 0.016, phaseOf(race), states, scale, scratch.b);
 
     cars.current?.showBeams(!riding);
     diorama.aimLamps(
@@ -351,7 +340,7 @@ function Model({
       const lift = u.uLift.value;
       const foot = (pin: (typeof signs.pins)[number]) => {
         const c = pin.corner;
-        return project(c.x, (pointAt(props.track, c.fraction).y + lift) * e.height, c.z);
+        return project(c.x, diorama.roadAt(c.fraction) + lift, c.z);
       };
       for (const pin of signs.pins) {
         const at = foot(pin);
@@ -370,7 +359,7 @@ function Model({
       );
       const plates: Parameters<typeof settlePlates>[0] = [];
       signs.plates.forEach((element, i) => {
-        const state = scratch.states[i];
+        const state = states[i];
         const at = props.visible[classOrder[i]] ? project(state.x, state.y ?? 0, state.z) : null;
         element.style.display = at ? "" : "none";
         element.classList.toggle("followed", classOrder[i] === props.follow);
@@ -396,7 +385,7 @@ function Model({
         elapsed: frame.elapsed,
       });
     }
-    if (moving || e.goal || u.uSpeed.value % 1 !== 0) invalidate();
+    if (fading || opening || e.goal || u.uSpeed.value % 1 !== 0) invalidate();
   });
 
   return (
@@ -423,7 +412,6 @@ export function TrackScene(p: Props) {
   const pinLayer = useRef<HTMLDivElement>(null);
   const hands = useRef<Hands | null>(null);
   const [active, setActive] = useState(true);
-  const [exaggerated, setExaggerated] = useState(true);
   useEffect(() => {
     if (!host.current) return;
     let inView = true;
@@ -441,65 +429,53 @@ export function TrackScene(p: Props) {
     };
   }, []);
 
-  const [ground, setGround] = useState<CircuitGround | null>(null);
   const [failed, setFailed] = useState(false);
+  const [diorama, setDiorama] = useState<Diorama | null>(null);
+  const [complete, setComplete] = useState(false);
+  /** Draws the picture again once something has arrived for it. */
+  const redraw = useRef(() => {});
   useEffect(() => {
-    let live = true;
-    loadGround(p.track).then(
-      (data) => live && setGround(data),
+    let live = true,
+      made: Diorama | null = null;
+    const model = speedModel(p.track, "Hypercar");
+    const phone = matchMedia("(max-width: 820px), (pointer: coarse)").matches;
+    loadTwin().then(
+      (twin) => {
+        if (!live) return;
+        const speeds = (f: number) => speedRGB(speedAt(model, Math.min(f, 0.99999)) * 3.6);
+        made = createDiorama(p.track, twin, speeds, phone, () => redraw.current());
+        setDiorama(made);
+        made.twin.ready.then(
+          () => live && setComplete(true),
+          () => {},
+        );
+      },
       () => live && setFailed(true),
     );
     return () => {
       live = false;
+      setDiorama(null);
+      made?.dispose();
     };
   }, [p.track]);
-  const [diorama, setDiorama] = useState<Diorama | null>(null);
-  const [buildings, setBuildings] = useState<"loading" | "ready" | "unavailable">("loading");
-  useEffect(() => {
-    if (!ground) return;
-    let live = true;
-    const model = speedModel(p.track, "Hypercar");
-    const phone = matchMedia("(max-width: 820px), (pointer: coarse)").matches;
-    const made = createDiorama(
-      p.track,
-      ground,
-      (f) => speedRGB(speedAt(model, Math.min(f, 0.99999)) * 3.6),
-      phone,
-    );
-    queueMicrotask(() => live && setDiorama(made));
-    if (p.track.context?.layers?.buildings)
-      loadPreparedBuildings(p.track).then(
-        (data) => {
-          if (!live) return;
-          made.addBuildings(data);
-          setBuildings("ready");
-        },
-        () => live && setBuildings("unavailable"),
-      );
-    else queueMicrotask(() => live && setBuildings("unavailable"));
-    return () => {
-      live = false;
-      setDiorama(null);
-      made.dispose();
-    };
-  }, [ground, p.track]);
 
-  const relief = exaggerated ? RELIEF : 1;
   const riding = p.cam === "follow";
+  const full = Math.min(1.75, Math.max(1, window.devicePixelRatio || 1));
+  const [dpr, setDpr] = useState(full);
   return (
     <SceneBoundary note="This browser could not start WebGL, which the scale model needs. The lap and the elevation profile below still work.">
       <div
         className="model-wrap"
         ref={host}
         data-context-status={p.track.contextStatus}
-        data-buildings-status={buildings}
+        data-buildings-status={complete ? "ready" : "loading"}
         data-model-ready={Boolean(diorama)}
         data-riding={riding}
       >
         {diorama && (
           <Canvas
             aria-label="Scale model of the circuit: ground, woods, roads and buildings"
-            dpr={[1, 1.75]}
+            dpr={dpr}
             shadows
             frameloop={active && p.playing ? "always" : "demand"}
             camera={{ position: [-6000, 9000, 0], fov: LENS, near: 20, far: 32000 }}
@@ -510,9 +486,10 @@ export function TrackScene(p: Props) {
               playing={active && p.playing}
               diorama={diorama}
               pinLayer={pinLayer}
-              relief={relief}
+              redraw={redraw}
               hands={hands}
             />
+            <KeepPace moving={active && p.playing} dpr={dpr} full={full} onDpr={setDpr} />
           </Canvas>
         )}
         <div className="model-shade" aria-hidden="true" />
@@ -533,19 +510,16 @@ export function TrackScene(p: Props) {
             <RailButton label="Show the whole circuit" onClick={p.onOverview}>
               <Compass size={18} />
             </RailButton>
-            <RailButton label="Heights ×3" on={exaggerated} onClick={() => setExaggerated(!exaggerated)}>
-              <Mountain size={17} />
-            </RailButton>
           </div>
         )}
         <p className="model-note">
           <span>
             {riding
-              ? "Modelled driving line, road drawn 14 m wide."
-              : `${exaggerated ? "Heights ×3." : "True heights."} Trees fill the mapped woods. Track drawn wide.`}
+              ? "Modelled driving line on the photographed road."
+              : "Every tree and building stands where the laser scan found it. Track line drawn wide."}
           </span>
           <span>
-            © <a href="https://geoservices.ign.fr/bdtopo" target="_blank" rel="noreferrer">IGN</a> RGE ALTI, BD TOPO. Track ©{" "}
+            © <a href="https://geoservices.ign.fr/lidarhd" target="_blank" rel="noreferrer">IGN</a> LiDAR HD, BD ORTHO, BD TOPO. Track ©{" "}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
               OpenStreetMap contributors
             </a>
