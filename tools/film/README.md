@@ -44,7 +44,7 @@ Frames are 2560 by 1440 and take about 22 seconds on an M5, so the 972 of them t
 Frames that exist are skipped: stop and start as you like. `--frames 0,53,107 --scale 0.25` gives a
 quick look at a shot. After changing a shot, check its still and its place in the upright picture
 (`STILL` and `ACROSS` in `encode.py`), and keep the hours in `src/data/raceFilm.ts` the same as in
-`shots.py`.
+`shots.py` (the start is lit as at 16:20, though its clock begins at 16:00).
 
 ## How the cars move
 

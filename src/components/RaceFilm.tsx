@@ -132,8 +132,8 @@ export default function RaceFilm() {
           <source media={TALL} srcSet={shotStill(name, "tall")} />
           <img
             src={shotStill(name, "wide")}
-            width={1600}
-            height={900}
+            width={1920}
+            height={1080}
             alt={name === shot ? "Hypercars, LMP2 and GT3 cars racing at Le Mans." : ""}
             fetchPriority={name === seen[0] ? "high" : "low"}
             decoding="async"

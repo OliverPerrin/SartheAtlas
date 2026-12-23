@@ -31,12 +31,29 @@ def read(path):
 
 
 def measure(path):
-    """How bright a frame is, and what colour: the middle of its tones, lamps left out."""
-    light, _, sky, _ = read(path)
+    """How bright a frame is, and what colour: the middle of its tones, lamps left out.
+    Then the colour of its sky, if it shows any."""
+    light, cover, sky, _ = read(path)
+    open_ = cover[::4, ::4] < 0.02
+    air = np.median(sky[::4, ::4][open_], 0).tolist() if open_.sum() > 400 else [np.nan] * 3
     x = (light + sky)[::4, ::4].reshape(-1, 3)
     y = np.maximum(x @ LUMA, 1e-6)
     top = np.quantile(y, 0.97)
-    return [float(np.exp(np.log(np.minimum(y, top)).mean())), *x[y <= top].mean(0).tolist()]
+    return [float(np.exp(np.log(np.minimum(y, top)).mean())), *x[y <= top].mean(0).tolist(), *air]
+
+
+def airs(rows):
+    """The colour of the air through a shot. It follows the sky slowly, and frames
+    that show none take it from the nearest that do: haze must not come and go
+    with a glimpse of sky."""
+    from scipy.ndimage import gaussian_filter1d
+
+    sky, at = rows[:, 4:7], np.arange(len(rows))
+    known = ~np.isnan(sky[:, 0])
+    if not known.any():
+        return rows[:, 1:4]
+    held = np.stack([np.interp(at, at[known], np.log(np.maximum(sky[known, k], 1e-7))) for k in range(3)], -1)
+    return np.exp(gaussian_filter1d(held, 8, axis=0, mode="nearest"))
 
 
 def blur(a, sigma):
@@ -95,13 +112,10 @@ def picture(job):
 
     from scipy.ndimage import gaussian_filter
 
-    path, out, exposure, cast, look = job
+    path, out, exposure, cast, air, look = job
     light, cover, sky, mist = read(path)
     # Air: what is far away takes the colour of the sky above the horizon.
-    open_ = cover < 0.02
-    air = np.median(sky[open_], 0) if open_.sum() > 500 else np.quantile(light.reshape(-1, 3), 0.8, 0)
-    if look.get("glow") is not None:
-        air = air * np.array(look["glow"], np.float32)
+    air = np.array(air, np.float32)
     far = np.clip((mist - (1 - cover)) / np.maximum(cover, 0.05), 0, 1) * 4000
     # Leaves leave gaps in what is known of the distance: fill them from around.
     sure = cover * (far > 1)
@@ -119,19 +133,20 @@ def picture(job):
     Image.fromarray((np.clip(x, 0, 1) * 255 + 0.5).astype(np.uint8)).save(out)
 
 
+DAY = {"contrast": 1.6, "colour": 1.42, "tint": (1.03, 1.0, 0.96)}
 LOOKS = {
     # key: how light the middle of the picture is, at the first and the last frame;
     # clear: metres one can see; air: how much of the sky's light the haze carries;
     # eye: how far the camera's white follows the light, as an operator would set it.
-    "pits": {"key": (0.24, 0.24), "clear": 9000},
-    "chicane": {"key": (0.23, 0.22), "clear": 9000},
+    "pits": {"key": (0.25, 0.25), "clear": 9000, **DAY},
+    "chicane": {"key": (0.25, 0.23), "clear": 9000, **DAY},
     "sunset": {"key": (0.15, 0.115), "clear": 3200, "bloom": 0.16, "tint": (1.08, 1.0, 0.86), "colour": 1.4, "contrast": 1.2, "eye": 0.1},
     "dusk": {"key": (0.09, 0.045), "clear": 3200, "bloom": 0.12, "colour": 1.1, "contrast": 1.2, "eye": 0.45},
     "straight": {"key": (0.030, 0.034), "clear": 5000, "bloom": 0.09, "colour": 0.95, "eye": 0.22},
     "floodlit": {"key": (0.095, 0.10), "clear": 5000, "bloom": 0.12, "colour": 1.15},
     "dawn": {"key": (0.08, 0.14), "clear": 900, "bloom": 0.14, "colour": 1.2, "contrast": 1.2, "eye": 0.4},
-    "esses": {"key": (0.22, 0.24), "clear": 6000},
-    "flag": {"key": (0.20, 0.21), "clear": 9000},
+    "esses": {"key": (0.23, 0.25), "clear": 6000, **DAY},
+    "flag": {"key": (0.22, 0.23), "clear": 9000, "air": 0.45, **DAY},
 }
 
 if __name__ == "__main__":
@@ -147,14 +162,15 @@ if __name__ == "__main__":
             mine = [f for f in files if f[:-9] == shot]
             look = LOOKS[shot.replace("-tall", "")]
             at = np.array([int(f[-8:-4]) for f in mine], float) / 107
-            seen = np.log(np.maximum([levels[f] for f in mine], 1e-7))
+            rows = np.array([levels[f] for f in mine])
+            seen = np.log(np.maximum(rows[:, :4], 1e-7))
             # A smooth curve through the shot's own brightness: no pumping.
             if len(mine) > 12:
                 seen = np.stack([np.polyval(np.polyfit(at, seen[:, k], 3), at) for k in range(4)], -1)
-            for f, t, row in zip(mine, at, seen):
+            for f, t, row, air in zip(mine, at, seen, airs(rows)):
                 key = look["key"][0] ** (1 - t) * look["key"][1] ** t
                 level, rgb = np.exp(row[0]), np.exp(row[1:])
                 cast = (rgb / (rgb @ LUMA)) ** -look.get("eye", 0.2)
-                jobs.append((f"{source}/{f}", f"{target}/{f[:-4]}.png", key / level, (cast / (cast @ LUMA)).tolist(), look))
+                jobs.append((f"{source}/{f}", f"{target}/{f[:-4]}.png", key / level, (cast / (cast @ LUMA)).tolist(), air.tolist(), look))
         list(pool.map(picture, jobs, chunksize=2))
     print("graded", len(jobs), {k: round(v[0], 4) for k, v in list(levels.items())[:: max(1, len(levels) // 9)]})

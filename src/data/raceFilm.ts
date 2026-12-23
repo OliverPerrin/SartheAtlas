@@ -42,6 +42,7 @@ export const shotStill = (shot: string, frame: Frame) => `${base}${shot}-${frame
 /** One frame of the shot that shows this hour. */
 export const filmStill = (hour: number, frame: Frame) => shotStill(shotAt(hour), frame);
 export const filmSources = (frame: Frame) => [
-  { src: `${base}race-${frame}.av1.mp4`, type: 'video/mp4; codecs="av01.0.08M.10"' },
+  { src: `${base}race-${frame}.av1.mp4`, type: 'video/mp4; codecs="av01.0.12M.10"' },
+  { src: `${base}race-${frame}.hevc.mp4`, type: 'video/mp4; codecs="hvc1.2.4.L150.B0"' },
   { src: `${base}race-${frame}.mp4`, type: 'video/mp4; codecs="avc1.640028"' },
 ];

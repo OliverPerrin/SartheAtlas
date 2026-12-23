@@ -22,19 +22,19 @@ SIZE = {"wide": (2560, 1440), "tall": (972, 1440)}
 POSTER = {"wide": (1920, 1080), "tall": (972, 1440)}
 # Middle of the upright picture, from 0 (left) to 1, at even steps through the shot.
 ACROSS = {
-    "pits": (0.47, 0.47, 0.48, 0.5, 0.53),
-    "chicane": (0.5, 0.54, 0.51, 0.5, 0.6, 0.58),
-    "sunset": (0.42, 0.42),
-    "dusk": (0.44, 0.45, 0.45, 0.43, 0.46, 0.5),
-    "straight": (0.48, 0.48, 0.49, 0.5, 0.52, 0.62),
-    "floodlit": (0.47, 0.45, 0.36, 0.5, 0.58, 0.56),
-    "dawn": (0.53, 0.51, 0.53, 0.51, 0.47, 0.47),
-    "esses": (0.52, 0.5, 0.52, 0.48, 0.5, 0.42),
-    "flag": (0.47, 0.47, 0.48, 0.46, 0.48, 0.5),
+    "pits": (0.66, 0.67, 0.68, 0.70, 0.71, 0.72),
+    "chicane": (0.52, 0.56, 0.54, 0.60, 0.70, 0.32),
+    "sunset": (0.55, 0.56, 0.55, 0.54, 0.54, 0.50),
+    "dusk": (0.52, 0.53, 0.54, 0.54, 0.55, 0.56),
+    "straight": (0.60, 0.61, 0.62, 0.63, 0.64, 0.66),
+    "floodlit": (0.52, 0.53, 0.53, 0.50, 0.50, 0.48),
+    "dawn": (0.60, 0.63, 0.64, 0.61, 0.54, 0.54),
+    "esses": (0.50, 0.52, 0.53, 0.58, 0.64, 0.68),
+    "flag": (0.58, 0.60, 0.60, 0.60, 0.57, 0.56),
 }
-CRF = {"wide": ("35", "25", "23"), "tall": ("35", "25", "24")}
+CRF = {"wide": ("43", "31", "27"), "tall": ("43", "31", "28")}
 # The frame that stands for the shot while the film loads.
-STILL = {"pits": 72, "chicane": 24, "sunset": 60, "dusk": 72, "straight": 60, "floodlit": 40, "dawn": 40, "esses": 84, "flag": 78}
+STILL = {"pits": 72, "chicane": 36, "sunset": 74, "dusk": 66, "straight": 60, "floodlit": 60, "dawn": 60, "esses": 84, "flag": 60}
 
 
 def cut(shot, frame, look):
@@ -61,7 +61,7 @@ def film(look):
     # A little grain is laid back on by the AV1 player: it costs nothing and hides banding.
     av1 = ["-c:v", "libsvtav1", "-preset", "3", "-crf", CRF[look][0], "-svtav1-params", "tune=0:film-grain=5:film-grain-denoise=0", "-pix_fmt", "yuv420p10le"]
     hevc = ["-c:v", "libx265", "-preset", "slow", "-crf", CRF[look][1], "-x265-params", "log-level=error:open-gop=0", "-tag:v", "hvc1", "-pix_fmt", "yuv420p10le"]
-    h264 = ["-c:v", "libx264", "-preset", "slow", "-profile:v", "high", "-crf", CRF[look][2], "-pix_fmt", "yuv420p"]
+    h264 = ["-c:v", "libx264", "-preset", "slow", "-refs", "4", "-profile:v", "high", "-crf", CRF[look][2], "-pix_fmt", "yuv420p"]
     outs = [av1 + [f"{target}/race-{look}.av1.mp4"], hevc + [f"{target}/race-{look}.hevc.mp4"],
             ["-vf", "scale=-2:1080:flags=lanczos:out_color_matrix=bt709:out_range=tv"] * (look == "wide") + h264 + [f"{target}/race-{look}.mp4"]]
     runs = [subprocess.Popen(base + out, stdin=subprocess.PIPE) for out in outs]

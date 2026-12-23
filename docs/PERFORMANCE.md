@@ -1,6 +1,6 @@
 # Performance
 
-Measured on 22 December 2026 in a desktop browser at 1440 × 900, from a production build served
+Measured on 23 December 2026 in a desktop browser at 1440 × 900, from a production build served
 locally with Brotli, with an empty cache, 8 seconds after opening the page. They are transfer
 sizes, not frame rates, and say nothing about a particular phone or network.
 
@@ -8,23 +8,24 @@ sizes, not frame rates, and say nothing about a particular phone or network.
 
 | Page | Before | After | Requests |
 | --- | ---: | ---: | ---: |
-| Home, before the film | 1,283 KB | 480 KB | 26 → 11 |
-| Car | 1,616 KB | 1,430 KB | 36 → 40 |
-| Field | 484 KB | 614 KB | 33 → 35 |
-| Circuit | 1,503 KB | 5,121 KB | 85 → 80 |
+| Home, before the film | 1,283 KB | 468 KB | 26 → 10 |
+| Car | 1,616 KB | 1,381 KB | 36 → 36 |
+| Field | 484 KB | 546 KB | 33 → 30 |
+| Circuit | 1,503 KB | 5,115 KB | 85 → 79 |
 
 "Before" is the site as of `14da5ca`. Its fonts came from Google and are missing from its totals
 (about 120 to 170 KB); they are included afterwards. The circuit grew because it is a different
 thing: 2.3 MB of measured ground, road, trees and buildings and 1.8 MB of pictures of them replace a
 flat map with drawn-up blocks.
 
-The home film is streamed after the page has settled and only while it is on screen: 5.5 MB
-(AV1) or 11.2 MB (H.264) on a wide screen, 2.9 or 5.0 MB upright on a phone, for 40 seconds. Nobody
-who asks for reduced motion or data saving downloads it.
+The home film is streamed after the page has settled and only while it is on screen. It is 2560 by
+1440 and weighs 9.3 MB as AV1, which most browsers play, 13.3 MB as HEVC for Apple devices without
+AV1, or 14.7 MB as H.264 at 1080p. The upright film for phones is 4.4, 5.9 or 9.7 MB. It lasts forty
+seconds. Nobody who asks for reduced motion or data saving downloads it.
 
 ## Start
 
-The first page needs 302 KB of JavaScript, 96 KB gzipped. Three.js, MapLibre, the car scene, the
+The first page needs 295 KB of JavaScript, 94 KB gzipped. Three.js, MapLibre, the car scene, the
 catalogue and the sources are loaded when a page needs them. `npm run build` runs
 `scripts/check-startup.mjs`, which fails above 120 KiB gzipped or when a 3D viewer slips into the
 first load.
@@ -61,7 +62,7 @@ stored copy for a month while it looks for a newer one.
 
 - Scenes draw on demand. Nothing is drawn off screen, in a hidden tab, or while nothing moves.
 - Trees near the camera are solid; farther ones are pictures that turn to the camera, drawn in one
-  call per kind. The circuit has 119,822 of them.
+  call per kind. The circuit has 120,023 of them.
 - Interior views open with a path-traced still, 135 KB on a desktop and 32 KB on a phone, and hand
   over to the live model when it is dragged.
 - The pixel ratio is capped. While a lap plays, the scale model lowers it by itself if frames take
