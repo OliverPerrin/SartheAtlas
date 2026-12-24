@@ -1,5 +1,5 @@
 /**
- * The race in nine shots, start to flag: the picture behind the home page.
+ * The race in fifteen shots, start to flag: the picture behind the home page.
  * tools/film renders it. Its clock runs straight through each shot, so a time
  * in the film is an hour of the race and back.
  */
@@ -9,12 +9,20 @@ const shots: { name: string; from: number; to: number }[] = [
   { name: "pits", from: 0, to: 2.2 },
   { name: "chicane", from: 2.2, to: 4.3 },
   { name: "sunset", from: 4.3, to: 5.85 },
-  { name: "dusk", from: 5.85, to: 7.1 },
-  { name: "straight", from: 7.1, to: 10.3 },
-  { name: "floodlit", from: 10.3, to: 13.2 },
+  { name: "dusk", from: 5.85, to: 6.9 },
+  // Rain at last light, and into the night.
+  { name: "tail", from: 6.9, to: 7.7 },
+  { name: "glow", from: 7.7, to: 9 },
+  { name: "straight", from: 9, to: 11 },
+  { name: "floodlit", from: 11, to: 13.2 },
   { name: "dawn", from: 13.2, to: 15.2 },
-  { name: "esses", from: 15.2, to: 19 },
-  { name: "flag", from: 19, to: 24 },
+  { name: "esses", from: 15.2, to: 17.2 },
+  // And again in the morning, under a grey sky.
+  { name: "spray", from: 17.2, to: 18.2 },
+  { name: "screen", from: 18.2, to: 18.9 },
+  { name: "wake", from: 18.9, to: 19.5 },
+  { name: "above", from: 19.5, to: 20.3 },
+  { name: "flag", from: 20.3, to: 24 },
 ];
 export const FILM_LENGTH = shots.length * SHOT;
 

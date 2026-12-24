@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { filmHour, filmSources, filmTime, shotAt, shotStill } from "../data/raceFilm.ts";
 import type { Frame } from "../data/raceFilm.ts";
+import { soundFor } from "../data/filmSound.ts";
 import {
   driveRaceHour,
   handAt,
@@ -105,10 +106,12 @@ export default function RaceFilm() {
       wake();
     });
     observer.observe(element);
+    soundFor(element);
     document.addEventListener("visibilitychange", wake);
     return () => {
       cancelAnimationFrame(raf);
       observer.disconnect();
+      soundFor(null);
       document.removeEventListener("visibilitychange", wake);
       element.removeEventListener("loadedmetadata", begin);
       element.pause();

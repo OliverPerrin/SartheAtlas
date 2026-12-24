@@ -38,6 +38,7 @@
   position: relative;
   min-height: max(100svh, 640px);
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-content: end;
   gap: clamp(28px, 5.4vh, 64px);
   padding: calc(var(--header) + 32px) var(--gutter) clamp(16px, 2.4vh, 26px);
@@ -92,11 +93,18 @@
 .hero-cta .text-link {
   text-decoration-color: rgba(255, 255, 255, 0.5);
 }
+.hero .race-side {
+  align-self: end;
+}
+.hero .day-clock {
+  grid-column: 1 / -1;
+}
 /* Upright screens: words in the sky, the cars clear in the middle, the clock
    at the foot. */
 @media (max-aspect-ratio: 19/20) {
   .hero {
     grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr);
     align-content: stretch;
     gap: 14px;
     padding-top: calc(var(--header) + 18px);
@@ -110,6 +118,9 @@
   }
   .hero-copy p {
     grid-row: 2;
+  }
+  .hero .race-side {
+    grid-row: 3;
   }
   .hero-cta {
     grid-row: 4;
@@ -126,10 +137,12 @@
 }
 /* While the title sequence plays, the page waits underneath. */
 .intro .hero-copy > *,
+.intro .hero .race-side,
 .intro .hero .day-clock {
   opacity: 0;
 }
 .hero-copy > *,
+.hero .race-side,
 .hero .day-clock {
   transition: opacity 0.9s var(--ease) 0.15s;
 }

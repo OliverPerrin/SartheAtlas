@@ -1,0 +1,12 @@
+[package]
+name = "spray"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Simulates the water that racing cars throw up, for the race film"
+
+[dependencies]
+rayon = "1"
+rustdct = "0.7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

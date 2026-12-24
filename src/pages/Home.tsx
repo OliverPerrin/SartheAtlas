@@ -13,6 +13,8 @@ import type { Photo } from "../data/photos.ts";
 import { phaseInfo, phaseOf } from "../data/racePhase.ts";
 import { clockText, RACE_START } from "../data/sky.ts";
 import DayClock, { HourScale, placeHour } from "../components/DayClock.tsx";
+import FilmSound from "../components/FilmSound.tsx";
+import RaceCaption from "../components/RaceCaption.tsx";
 import RaceFilm from "../components/RaceFilm.tsx";
 import "./Home.css";
 
@@ -482,6 +484,10 @@ export default function Home() {
               Watch a lap
             </a>
           </div>
+        </div>
+        <div className="race-side">
+          <RaceCaption />
+          <FilmSound />
         </div>
         <DayClock />
       </section>

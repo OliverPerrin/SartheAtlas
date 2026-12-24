@@ -72,6 +72,8 @@ class Car:
             b.inputs["Coat Roughness"].default_value = 0.03
         if name == "carbon":
             base.default_value = (0.018, 0.019, 0.021, 1)
+        if Nodes.wet:
+            self.soak(m, b, name)
         if name in ("sidewall", "tyre") and base.links:
             # Rubber that has run a few stints: grey dust on the shoulder, no bright rings.
             wall = m.node_tree.nodes.new("ShaderNodeMix")
@@ -96,9 +98,52 @@ class Car:
             power.operation = "MULTIPLY"
             link(path.outputs["Is Camera Ray"], spill.inputs["Value"])
             link(spill.outputs[0], power.inputs[0])
-            link(power.outputs[0], b.inputs["Emission Strength"])
+            if name == "carbon_disc":
+                # Hottest where the pads run, dark towards the bell, and never even all round.
+                at, turned, far, heat, spots = new("ShaderNodeTexCoord"), new("ShaderNodeVectorMath"), new("ShaderNodeVectorMath"), new("ShaderNodeMapRange"), new("ShaderNodeTexNoise")
+                turned.operation, turned.inputs[1].default_value = "MULTIPLY", (1, 0, 1)
+                far.operation = "LENGTH"
+                heat.interpolation_type = "SMOOTHSTEP"
+                heat.inputs[1].default_value, heat.inputs[2].default_value, heat.inputs[3].default_value, heat.inputs[4].default_value = 0.105, 0.178, 0.02, 1.0
+                spots.inputs["Scale"].default_value, spots.inputs["Detail"].default_value = 14, 3
+                link(at.outputs["Object"], turned.inputs[0])
+                link(turned.outputs[0], far.inputs[0])
+                link(far.outputs["Value"], heat.inputs[0])
+                link(at.outputs["Object"], spots.inputs["Vector"])
+                warm, uneven = new("ShaderNodeMath"), new("ShaderNodeMath")
+                warm.operation = uneven.operation = "MULTIPLY"
+                link(heat.outputs[0], uneven.inputs[0])
+                link(spots.outputs[0], uneven.inputs[1])
+                link(uneven.outputs[0], warm.inputs[0])
+                link(power.outputs[0], warm.inputs[1])
+                link(warm.outputs[0], b.inputs["Emission Strength"])
+            else:
+                link(power.outputs[0], b.inputs["Emission Strength"])
             power.inputs[1].default_value = 0
             self.lamps.setdefault(name, []).append(power.inputs[1])
+            if name == "lamp_front":
+                self.spills = [*getattr(self, "spills", []), spill.inputs["To Min"]]
+
+    def soak(self, m, b, name):
+        """Rain on the car: beads that the wind draws out, and rubber washed black."""
+        if name in ("tyre", "sidewall"):
+            b.inputs["Roughness"].default_value = 0.34
+            b.inputs["Coat Weight"].default_value, b.inputs["Coat Roughness"].default_value, b.inputs["Coat IOR"].default_value = 0.6, 0.12, 1.33
+        if name not in ("shell", "carbon", "glass"):
+            return
+        t = m.node_tree
+        new, link = t.nodes.new, t.links.new
+        at, wide, bead, ramp, bump = new("ShaderNodeTexCoord"), new("ShaderNodeMapping"), new("ShaderNodeTexVoronoi"), new("ShaderNodeMapRange"), new("ShaderNodeBump")
+        wide.inputs["Scale"].default_value = (0.35, 1.0, 1.0)
+        bead.inputs["Scale"].default_value, bead.inputs["Randomness"].default_value = 150, 1
+        ramp.interpolation_type = "SMOOTHSTEP"
+        ramp.inputs[1].default_value, ramp.inputs[2].default_value, ramp.inputs[3].default_value, ramp.inputs[4].default_value = 0.12, 0.42, 1.0, 0.0
+        bump.inputs["Strength"].default_value, bump.inputs["Distance"].default_value = 0.35, 0.002
+        link(at.outputs["Object"], wide.inputs[0])
+        link(wide.outputs[0], bead.inputs["Vector"])
+        link(bead.outputs["Distance"], ramp.inputs[0])
+        link(ramp.outputs[0], bump.inputs["Height"])
+        link(bump.outputs[0], b.inputs["Coat Normal" if name != "glass" else "Normal"])
 
     def place(self):
         """Another car of this design: its body, and each part of a wheel with (which wheel, spins)."""
@@ -133,18 +178,23 @@ class Car:
                 self.beams.append((d, power))
         return body, wheels
 
-    def light(self, field, k, dark):
+    def light(self, field, k, dark, rain=False):
         """Lamps burn all race; brakes glow and brake lights rise with the pedal."""
         mine = [r for (body, _), r in field if body.name.split(".")[0] == self.name]
         brake = max((r.brake[min(k, len(r.brake) - 1)] for r in mine), default=0)
+        # A headlamp that looks into the lens blinds it, most of all when the day is grey.
+        # The road shows a part of that: enough for its long streaks.
+        front = 2600 if rain else 420
         for b in self.lamps.get("lamp_front", []):
-            b.default_value = 420
+            b.default_value = front
+        for b in getattr(self, "spills", []):
+            b.default_value = SPILL["lamp_front"] * 420 * (1.5 if rain else 1) / front
         for b in self.lamps.get("lamp_rear", []):
-            b.default_value = (14 + 70 * brake) * (1 - 0.72 * dark)
+            b.default_value = (14 + 70 * brake) * (1 - 0.72 * dark) + (260 + 700 * dark) * rain
         for b in self.lamps.get("carbon_disc", []):
-            b.default_value = 10 * brake ** 2
+            b.default_value = 15 * brake ** 2
         for d, power in self.beams:
-            d.energy = power * (0.06 + 0.94 * dark)
+            d.energy = power * max(0.06 + 0.94 * dark, 0.7 * rain)
 
 
 class Sky:
@@ -250,6 +300,28 @@ class Sky:
         link(night.outputs[2], haze.inputs[6])
         link(warm.outputs[2], haze.inputs[7])
         link(haze.outputs[2], back.inputs[0])
+        self.lid = None
+        if "rain" in shot:
+            # One low lid of cloud. Its belly shows overhead; towards the horizon rain hides it.
+            low_ = new("ShaderNodeCombineXYZ")
+            over = m("ADD", m("MAXIMUM", sep.outputs[2], 0.0), 0.16)
+            link(m("DIVIDE", sep.outputs[0], over), low_.inputs[0])
+            link(m("DIVIDE", sep.outputs[1], over), low_.inputs[1])
+            belly = new("ShaderNodeTexNoise")
+            belly.inputs["Scale"].default_value, belly.inputs["Detail"].default_value, belly.inputs["Roughness"].default_value, belly.inputs["Distortion"].default_value = 0.8, 8, 0.55, 0.5
+            link(low_.outputs[0], belly.inputs["Vector"])
+            tone = new("ShaderNodeMapRange")
+            tone.interpolation_type = "SMOOTHSTEP"
+            tone.inputs[1].default_value, tone.inputs[2].default_value, tone.inputs[3].default_value, tone.inputs[4].default_value = 0.30, 0.72, 0.70, 1.18
+            link(belly.outputs[0], tone.inputs[0])
+            seen = m("SUBTRACT", 1.0, m("EXPONENT", m("MULTIPLY", m("MAXIMUM", sep.outputs[2], 0.0), -5.0)))
+            pattern = m("ADD", m("MULTIPLY", seen, tone.outputs[0]), m("MULTIPLY", m("SUBTRACT", 1.0, seen), 0.97))
+            pattern = m("MULTIPLY", pattern, m("ADD", m("MULTIPLY", glow, 0.18), 1.0))
+            lid = new("ShaderNodeVectorMath")
+            lid.operation = "SCALE"
+            link(pattern, lid.inputs["Scale"])
+            self.lid = lid.inputs[0]
+            link(lid.outputs[0], back.inputs[0])
         w.cycles.sampling_method, w.cycles.sample_map_resolution = "MANUAL", 2048
 
     def set(self, hour):
@@ -270,6 +342,8 @@ class Sky:
         for k, table in ((6, away), (7, near)):
             self.cloud[0].inputs[k].default_value = (*[float(np.interp(self.height, at, [c[j] for c in table])) for j in range(3)], 1)
         self.drift.default_value = hour * 0.35
+        if self.lid:
+            self.lid.default_value = [float(np.interp(self.height, at, [c[j] for c in away])) * tint for j, tint in enumerate((0.76, 0.755, 0.76))]
         k = float(smooth(-4, -12, self.height))
         self.town.default_value = (0.012 * k, 0.009 * k, 0.008 * k, 1)
         self.star.default_value = 0.35 * float(smooth(-6, -13, self.height))

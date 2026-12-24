@@ -57,6 +57,8 @@ def boxes(items, mat, name="boxes", uv=False):
 
 
 class Nodes:
+    wet = False  # whether it rains
+
     def __init__(self, name):
         self.mat = bpy.data.materials.new(name)
         self.mat.use_nodes = True
@@ -83,6 +85,13 @@ class Nodes:
         for k, v in kw.items():
             self.set(self.b, k.replace("_", " "), v)
         return self.mat
+
+    def film(self, rough=0.2, normal=None, amount=1.0):
+        """A skin of water over whatever the material is."""
+        kw = {"Coat_Weight": amount, "Coat_Roughness": rough, "Coat_IOR": 1.33}
+        if normal is not None:
+            kw["Coat_Normal"] = normal
+        return self.pbr(**kw)
 
     def ramp(self, fac, stops):
         n = self.add("ShaderNodeValToRGB", {"Fac": fac})

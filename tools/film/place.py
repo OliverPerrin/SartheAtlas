@@ -196,7 +196,30 @@ def asphalt(tex):
     normal = n.add("ShaderNodeNormalMap", {"Color": n.image(f"{tex}/asphalt_track/nor_gl.jpg", fine, True).outputs[0], "Strength": 0.7}, uv_map="UVMap")
     small = n.add("ShaderNodeBump", {"Height": stones, "Strength": 0.22, "Distance": 0.003, "Normal": normal.outputs[0]})
     big = n.add("ShaderNodeBump", {"Height": n.noise(uv, 0.7, 3), "Strength": 0.2, "Distance": 0.02, "Normal": small.outputs[0]})
+    if n.wet:
+        base = soaked(n, uv, base, big.outputs[0], band, run)
     return n.pbr(Base_Color=base, Roughness=rough, Normal=big.outputs[0], Specular_IOR_Level=0.5)
+
+
+def soaked(n, uv, base, normal, band, run):
+    """Rain on the road. Water stands in the hollows, tyres press it out of their tracks, and what
+    is left shines along the road in strips, because that is the way everything here has moved."""
+    hollow = n.noise(n.scaled(uv, 0.30, 0.055), 1.0, 5, 0.6)
+    tracks = n.math("MULTIPLY", band(0.84, 0.40), 0.10)
+    pool = n.ramp(n.math("SUBTRACT", hollow, tracks), [(0.50, 0.0), (0.60, 1.0)])
+    strips = n.ramp(run(1.9, 0.010, 4, 0.62), [(0.36, 0.0), (0.64, 1.0)])
+    base = n.mix(1.0, base, n.mix(pool, (0.50, 0.50, 0.51), (0.30, 0.31, 0.32)), "MULTIPLY")
+    # A thin skin still shows the stones under it; standing water shows only rings and wind.
+    rough = n.math("MULTIPLY_ADD", strips, 0.13, 0.10)
+    rough = n.math("MULTIPLY", rough, n.math("MULTIPLY_ADD", pool, -0.8, 1.0))
+    rings = n.add("ShaderNodeTexVoronoi", {"Vector": uv, "Scale": 7.0}).outputs["Distance"]
+    rings = n.math("MULTIPLY", n.math("SINE", n.math("MULTIPLY", rings, 60.0)), n.math("EXPONENT", n.math("MULTIPLY", rings, -7.0)))
+    still = n.add("ShaderNodeBump", {"Height": n.math("ADD", n.math("MULTIPLY", rings, 0.35), n.noise(uv, 5.0, 3)), "Strength": 0.10, "Distance": 0.01}).outputs[0]
+    skin = n.add("ShaderNodeBump", {"Height": n.noise(n.scaled(uv, 9.0, 3.5), 1.0, 4, 0.6), "Strength": 0.12, "Distance": 0.008}).outputs[0]
+    lie = n.add("ShaderNodeMix", {0: 0.10, 4: skin, 5: normal}, data_type="VECTOR").outputs[1]
+    lie = n.add("ShaderNodeMix", {0: pool, 4: lie, 5: still}, data_type="VECTOR").outputs[1]
+    n.film(rough, lie)
+    return base
 
 
 def verge(tex):
@@ -217,6 +240,10 @@ def verge(tex):
     worn = n.ramp(n.noise(pos, 5, 8, 0.72), [(0.42, 1.0), (0.72, 0.45)])
     c = n.mix(kind[2], c, n.mix(1.0, c, worn, "MULTIPLY"))
     lumps = n.math("MULTIPLY", n.noise(pos, 14, 5, 0.75), n.math("MULTIPLY_ADD", kind[0], 0.9, n.math("MULTIPLY", kind[1], 0.6)))
+    if n.wet:
+        soft = n.math("MAXIMUM", kind[0], kind[1])
+        c = n.mix(1.0, c, n.mix(soft, (0.45, 0.45, 0.46), (0.62, 0.62, 0.58)), "MULTIPLY")
+        n.film(n.math("MULTIPLY_ADD", soft, 0.30, 0.14), amount=n.math("MULTIPLY_ADD", soft, -0.75, 1.0))
     return n.pbr(Base_Color=c, Roughness=0.93,
                  Specular_IOR_Level=0.25, Normal=n.bump(lumps, 0.9, 0.07))
 
@@ -224,6 +251,9 @@ def verge(tex):
 def paint(name, colour, wear=0.3):
     n = Nodes(name)
     w = n.ramp(n.noise(n.position(), 6, 8, 0.72), [(0.46, 0.0), (0.7, 1.0)])
+    if n.wet:
+        n.film(0.14)
+        colour = tuple(c * 0.75 for c in colour)
     return n.pbr(Base_Color=n.mix(n.math("MULTIPLY", w, wear), colour, (0.055, 0.055, 0.057)), Roughness=0.5)
 
 
@@ -460,6 +490,8 @@ def land(circuit, tex, eye, reach):
                 wide = n.add("ShaderNodeMapping", {"Vector": pos, "Scale": (1 / 24000, 1 / 24000, 1), "Location": (0.5 - middle[0] / 24000, 0.5 - middle[1] / 24000, 0)})
                 c = n.image(f"{circuit.photos}/around.jpg", wide.outputs[0], extend="EXTEND").outputs[0]
             c = n.mix(0.35, c, n.mix(1.0, c, n.ramp(n.noise(pos, 1.1, 6, 0.7), [(0.3, 0.55), (0.7, 1.5)]), "MULTIPLY"))
+            if n.wet:
+                c = n.mix(1.0, c, (0.62, 0.62, 0.58), "MULTIPLY")
             mat = n.pbr(Base_Color=c, Roughness=0.95, Specular_IOR_Level=0.1, Normal=n.bump(n.noise(pos, 3, 5, 0.8), 0.7, 0.15))
             mesh("land", v, quads(cells + 1, cells + 1), mat, uv=np.stack([u.ravel(), w.ravel()], -1))
     # On to the horizon.
