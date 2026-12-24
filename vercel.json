@@ -24,6 +24,15 @@
       ]
     },
     {
+      "source": "/film/(.*)\\.opus",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "audio/ogg"
+        }
+      ]
+    },
+    {
       "source": "/(.*)",
       "headers": [
         {
