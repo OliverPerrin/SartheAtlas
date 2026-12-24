@@ -23,7 +23,7 @@ const input = resolve(option("in", join(here, ".build")));
 const output = resolve(option("out", join(here, "..", "..", "public", "models")));
 const ids = args.filter((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--"));
 
-const TEXTURED = new Set(["shell", "sidewall", "belt", "screen", "label", "decal", "dash"]);
+const TEXTURED = new Set(["shell", "sidewall", "belt", "screen", "repeater", "label", "decal", "dash"]);
 
 const short = (v) => Number(v.toFixed(7));
 

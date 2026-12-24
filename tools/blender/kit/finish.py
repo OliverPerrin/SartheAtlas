@@ -351,7 +351,7 @@ def gauze(name):
     return n.mat
 
 
-GLOW = {"led_green": (0.05, 1.0, 0.12), "led_red": (1.0, 0.03, 0.03), "led_blue": (0.06, 0.2, 1.0), "lamp_front": (0.85, 0.93, 1.0), "lamp_rear": (1.0, 0.02, 0.03), "amber": (1.0, 0.45, 0.05)}
+GLOW = {"led_green": (0.05, 1.0, 0.12), "led_red": (1.0, 0.03, 0.03), "led_blue": (0.06, 0.2, 1.0), "lamp_front": (0.85, 0.93, 1.0), "lamp_rear": (1.0, 0.02, 0.03), "amber": (1.0, 0.45, 0.05), "repeater": (0.42, 0.31, 0.06)}
 
 
 @finish(*GLOW)

@@ -403,7 +403,7 @@ class Kit:
 
 
 # The materials whose UVs the app uses (the same list is in pack.mjs).
-TEXTURED = {"shell", "sidewall", "belt", "screen", "label", "decal", "dash"}
+TEXTURED = {"shell", "sidewall", "belt", "screen", "repeater", "label", "decal", "dash"}
 
 
 def _arrays(me):

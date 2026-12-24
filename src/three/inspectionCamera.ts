@@ -28,12 +28,11 @@ export function inspectionFrame(
   const layers = layerWeights(lift);
   const cabinRise = 0.72 * layers.cabin;
   const cockpit = cockpitLayout(car, body, shape);
-  // From the driver's shoulder, inside the cage: wheel, displays, switches and
-  // the pedals beyond.
+  // From the prototype driver's eye, or over the GT driver's shoulder.
   if (preset === "cockpit") {
     const [x, y, z] = cockpit.wheel;
     const frame = cockpit.prototype
-      ? { from: [-0.6, 0.36, 0.17], at: [0.1, -0.03, -0.05], fov: 62 }
+      ? { from: [-0.56, 0.28, 0], at: [0, 0.085, 0.045], fov: 65 }
       : { from: [-0.52, 0.33, 0.36], at: [0.12, -0.03, 0.14], fov: 66 };
     // Low roofs have the cage just above the driver's eyes: stay under it.
     const at = x + frame.from[0];
@@ -49,8 +48,9 @@ export function inspectionFrame(
   // carbon cell, so nothing outside it can see the pedals.
   if (preset === "pedals") {
     const [x, y, z] = cockpit.pedals;
+    const eyeX = cockpit.prototype ? Math.max(x - 0.34, cockpit.wheel[0] + 0.04) : x - 0.34;
     return {
-      position: [x - 0.34, y + 0.27 + cabinRise, z + 0.02] as V3,
+      position: [eyeX, y + 0.27 + cabinRise, z + 0.02] as V3,
       target: [x + 0.06, y + 0.06 + cabinRise, z] as V3,
       fov: 62,
     };

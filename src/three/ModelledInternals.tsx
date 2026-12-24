@@ -16,7 +16,12 @@ export function CockpitModel({ car, cabin, accent, dim }: { car: Car; cabin: Car
   const gt = car.category === "LMGT3";
   const screen = useMemo(() => screenTexture(accent, gt), [accent, gt]);
   useEffect(() => () => screen.dispose(), [screen]);
-  return <ModelSystem mesh={cabin} part="cockpit" car={car} maps={{ screen }} dim={dim} />;
+  return (
+    <>
+      <ModelSystem mesh={cabin} part="cockpit" car={car} maps={{ screen }} dim={dim} />
+      <ModelSystem mesh={cabin} part="cockpit.wheel" system="cockpit" car={car} maps={{ screen }} dim={dim} />
+    </>
+  );
 }
 
 /** Middle of a part, used to tell which way it comes off. */

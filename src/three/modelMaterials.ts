@@ -96,6 +96,8 @@ export const looks: Record<string, Look> = {
   suede: { color: "#17181b", rough: 1, sheen: 0.7 },
   belt: { color: "#a01a22", rough: 0.85, pattern: "cloth", scale: 90, bump: 0.5 },
   screen: { color: "#ffffff", rough: 0.2, coat: 0.6, emissive: "#ffffff", glow: [0.7, 1.1], shadow: false },
+  /** The small second screen beside a mirror, standing by. */
+  repeater: { color: "#3a3010", rough: 0.2, coat: 0.6, emissive: "#c79a26", glow: [0.14, 0.2], shadow: false },
 };
 
 function canvas(size: number, draw: (c: CanvasRenderingContext2D, n: number) => void) {
