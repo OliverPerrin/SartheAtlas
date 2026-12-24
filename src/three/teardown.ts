@@ -3,7 +3,7 @@ import type { SystemId } from "../data/systems.ts";
 
 /**
  * The teardown studio: the existing layered cutaway, the car laid out on a
- * garage floor, a scrubbable build sequence and an illustrative wind tunnel.
+ * garage floor, a scrubbable build sequence and a wind tunnel.
  */
 export type StudioMode = "cutaway" | "garage" | "build" | "tunnel";
 export const STUDIO_MODES: readonly StudioMode[] = [

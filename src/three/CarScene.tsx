@@ -93,7 +93,10 @@ import { layerWeights } from "./layerPlan.ts";
 import { createBuildClock, usesGarage } from "./teardown.ts";
 import type { BuildClock, StudioMode } from "./teardown.ts";
 import { GarageRegistry, TeardownCtx, useTeardown } from "./teardownLayout.ts";
-import { AeroFlow, BuildDriver, GarageFloor } from "./TeardownStage.tsx";
+import type { AirStudy } from "./aeroField.ts";
+import { Smoke } from "./Tunnel.tsx";
+import { PressureContext, pressureMaterial } from "./pressure.ts";
+import { BuildDriver, GarageFloor } from "./TeardownStage.tsx";
 export { presets } from "./cameraPresets.ts";
 export type { Preset } from "./cameraPresets.ts";
 const presetPos: Record<
@@ -138,6 +141,8 @@ export type SceneProps = {
   wheelsRemoved?: boolean;
   sectioned?: boolean;
   studio?: StudioMode;
+  air?: AirStudy;
+  pressure?: boolean;
   clock?: BuildClock;
   /** Fixed camera position for the lab and render scripts. */
   pose?: V3;
@@ -209,10 +214,10 @@ function Rig({
       const aspect = size.width / Math.max(1, size.height);
       if (studio === "tunnel") {
         setCameraProjection(perspective, 30, 0.1);
-        goal.current = new THREE.Vector3(6.4, 2.2, 7.6).multiplyScalar(
-          aspect < 0.8 ? 2.15 : aspect < 1.2 ? 1.35 : 1,
-        );
-        targetGoal.current.set(-0.4, 0.45, 0);
+        targetGoal.current.set(-0.22, 0.64, 0);
+        goal.current = new THREE.Vector3(3.4, 1.65, 8.6)
+          .setLength(Math.max(7.2, 13.4 / aspect))
+          .add(targetGoal.current);
       } else {
         // High over the garage floor: back off until every corner of the
         // measured layout (and the tallest parts on it) is inside the frame.
@@ -549,6 +554,7 @@ const Studio = memo(function Studio({
       <color attach="background" args={[background]} />
       <fog attach="fog" args={[background, wide ? 34 : 16, wide ? 80 : 38]} />
       <ambientLight intensity={night ? 0.12 : 0.3} />
+      {tunnel && <directionalLight position={[-1, -4, 1]} intensity={0.7} color="#e1ebfa" />}
       <hemisphereLight visible={open && !night} intensity={1.1} color="#f2f5ff" groundColor="#4a4743" />
       <directionalLight
         ref={sun}
@@ -720,9 +726,19 @@ export function CarScene(p: SceneProps) {
     () => ({ mode: studio, clock, garage }),
     [studio, clock, garage],
   );
-  const [reducedMotion] = useState(
-    () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  const [motion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)"));
+  const reducedMotion = useSyncExternalStore(
+    (changed) => {
+      motion.addEventListener("change", changed);
+      return () => motion.removeEventListener("change", changed);
+    },
+    () => motion.matches,
   );
+  const pressure = useMemo(
+    () => (tunnel && p.air && p.pressure ? pressureMaterial(p.air) : null),
+    [tunnel, p.air, p.pressure],
+  );
+  useEffect(() => () => pressure?.dispose(), [pressure]);
   return (
     <SceneBoundary subject={p.car.id}>
       <div
@@ -761,23 +777,28 @@ export function CarScene(p: SceneProps) {
           <TeardownCtx.Provider value={teardown}>
             <BuildDriver />
             {usesGarage(studio) && <GarageFloor />}
-            {tunnel && <AeroFlow car={p.car} animate={!reducedMotion} />}
-            <ViewCtx.Provider value={view}>
-              <Suspense fallback={<Waiting onChange={setWaiting} />}>
-                <CarAssembly
-                  car={p.car}
-                  entry={p.entry}
-                  paint={p.paint}
-                  exploded={p.exploded}
-                  onSelect={p.onSelect}
-                  onHover={p.onHover}
-                  fontsReady={p.fontsReady}
-                  onDetailReady={detailReady}
-                  onInsideMissing={reportMissing}
-                  attempt={attempt}
-                />
-              </Suspense>
-            </ViewCtx.Provider>
+            <PressureContext.Provider value={pressure}>
+              <ViewCtx.Provider value={view}>
+                <Suspense fallback={<Waiting onChange={setWaiting} />}>
+                  {/* In here, so that no smoke flows round a car that is still on its way. */}
+                  {tunnel && p.air && !pressure && (
+                    <Smoke study={p.air} compact={!!p.compact} animate={rendering && !reducedMotion} />
+                  )}
+                  <CarAssembly
+                    car={p.car}
+                    entry={p.entry}
+                    paint={p.paint}
+                    exploded={p.exploded}
+                    onSelect={p.onSelect}
+                    onHover={p.onHover}
+                    fontsReady={p.fontsReady}
+                    onDetailReady={detailReady}
+                    onInsideMissing={reportMissing}
+                    attempt={attempt}
+                  />
+                </Suspense>
+              </ViewCtx.Provider>
+            </PressureContext.Provider>
             <Rig
               studio={studio}
               car={p.car}
@@ -817,7 +838,7 @@ export function CarScene(p: SceneProps) {
               p.onInteraction?.();
             }}
             maxPolarAngle={
-              under || isInspectionPreset(p.preset) ? Math.PI : Math.PI * 0.49
+              tunnel || under || isInspectionPreset(p.preset) ? Math.PI : Math.PI * 0.49
             }
             autoRotateSpeed={0.8}
             enableDamping

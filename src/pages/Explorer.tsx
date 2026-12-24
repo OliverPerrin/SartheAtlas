@@ -54,6 +54,7 @@ import {
   liveryApplied,
 } from "../three/teardown.ts";
 import type { StudioMode } from "../three/teardown.ts";
+import type { AirStudy } from "../three/aeroField.ts";
 import { TeardownBar } from "../components/TeardownBar.tsx";
 import {
   engineeringDetailsFor,
@@ -122,6 +123,9 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   // The site's own model opens first; the hosted reference is asked for by name.
   const startHosted = Boolean(ref) && params.get("view") === "hosted";
   const [studio, setStudio] = useState<StudioMode>(startStudio);
+  const [pressure, setPressure] = useState(false);
+  const [study, setStudy] = useState<{ id: string; air: AirStudy | null }>();
+  const [request, retry] = useState(0);
   const [clock] = useState(() => {
     const created = createBuildClock(startStudio === "build" ? 0 : 1);
     if (startStudio === "build") created.play();
@@ -150,6 +154,21 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   const [paint, setPaint] = useState<PaintMode>("livery");
   const [tab, setTab] = useState<Tab>(startHosted ? "car" : "part");
   const [exterior, setExterior] = useState(startHosted);
+  const tunnelId = !exterior && studio === "tunnel" ? car.id : undefined;
+  const air = study && study.id === tunnelId ? study.air : undefined;
+  useEffect(() => {
+    if (!tunnelId) return;
+    const abort = new AbortController();
+    import("../three/aeroField.ts")
+      .then(({ loadAir }) => loadAir(tunnelId, abort.signal))
+      .then((field) => {
+        if (!abort.signal.aborted) setStudy({ id: tunnelId, air: field });
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setStudy({ id: tunnelId, air: null });
+      });
+    return () => abort.abort();
+  }, [tunnelId, request]);
   const [showArtistFilm, setShowArtistFilm] = useState(false);
   const showingFilm = exterior && Boolean(ref?.film) && showArtistFilm;
   const [fullscreen, setFullscreen] = useState(false);
@@ -189,7 +208,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
     if (e) setExterior(false);
     navigate(
       "car",
-      { car: c.id, entry: e?.number, view: exterior && !e ? "hosted" : undefined },
+      { car: c.id, entry: e?.number, view: exterior && !e ? "hosted" : tunnelId ? "tunnel" : undefined },
       true,
     );
   };
@@ -222,6 +241,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
   const enterStudio = (mode: StudioMode) => {
     if (exterior) setTab("part");
     setStudio(mode);
+    if (mode === "tunnel") setRules(false);
     setExterior(false);
     setSpin(false);
     setExploded(0);
@@ -307,6 +327,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
       if (/^[0-9]$/.test(k) && index >= 0 && index < presets.length) {
         chooseView(presets[index].id);
       } else if (["x", "r", "d", "t", "e"].includes(k)) {
+        if (tunnelId) return;
         setExterior(false);
         if (k === "x") setXray((v) => !v);
         else if (k === "r") setRules((v) => !v);
@@ -324,7 +345,7 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [chooseView]);
+  }, [chooseView, tunnelId]);
 
   const sys = selected ? systems.find((s) => s.id === selected)! : null;
   const available = systemsFor(car);
@@ -534,15 +555,18 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 entry={entry}
                 paint={studio === "garage" || (studio === "build" && !livery) ? "clay" : paint}
                 studio={studio}
+                compact={!!tunnelId && touch}
+                air={air ?? undefined}
+                pressure={pressure}
                 clock={clock}
-                selected={selected}
-                hovered={hovered}
+                selected={tunnelId ? null : selected}
+                hovered={tunnelId ? null : hovered}
                 onSelect={select}
                 onHover={setHovered}
-                exploded={exploded}
-                xray={xray}
-                bodyRemoved={bodyRemoved}
-                wheelsRemoved={wheelsRemoved}
+                exploded={tunnelId ? 0 : exploded}
+                xray={!tunnelId && xray}
+                bodyRemoved={!tunnelId && bodyRemoved}
+                wheelsRemoved={!tunnelId && wheelsRemoved}
                 sectioned={sectioned}
                 rules={rules}
                 focus={focus}
@@ -553,12 +577,12 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
                 preset={preset}
                 presetNonce={nonce}
                 // Parts on the floor are looked at under the workshop's lights.
-                night={night && studio !== "garage" && studio !== "build"}
+                night={!tunnelId && night && studio !== "garage" && studio !== "build"}
                 fontsReady={fonts}
               />
             </Suspense>
           )}
-          {hoverName && !exterior && <div className="hover-chip">{hoverName}</div>}
+          {hoverName && !exterior && !tunnelId && <div className="hover-chip">{hoverName}</div>}
           {still && !exterior && <div className="still-note">Path-traced render. Drag to look around.</div>}
           {rules && !exterior && (
             <div className="legend" aria-label="Rule colour legend">
@@ -633,7 +657,39 @@ export default function Explorer({ params }: { params: URLSearchParams }) {
         )}
         {!exterior && (
           <div className="stage-bottom">
-            {studio !== "cutaway" ? (
+            {studio === "tunnel" ? (
+              <div className="tunnel-controls">
+                <div role="group" aria-label="Wind tunnel view" className="tunnel-switch">
+                  <button aria-pressed={!pressure} onClick={() => setPressure(false)}>Air</button>
+                  <button aria-pressed={pressure} onClick={() => setPressure(true)}>Pressure</button>
+                </div>
+                {air && pressure && (
+                  <div className="flow-legend" aria-label="Surface pressure relative to the incoming air">
+                    <span>Lower</span><i /><span>Higher</span>
+                  </div>
+                )}
+                <div className="tunnel-note" role="status">
+                  {air === null ? (
+                    <>The wind tunnel data couldn’t load.{" "}
+                      <button onClick={() => { setStudy(undefined); retry((n) => n + 1); }}>Try again</button>
+                    </>
+                  ) : !air ? "Loading the airflow…" : (
+                    <>
+                      {pressure
+                        ? "Blue shows where pressure falls below the incoming air. Amber shows where it rises."
+                        : "The smoke follows the average flow. Watch it speed up over the roof and slow in the wake."}
+                      <details>
+                        <summary>How we worked it out</summary>
+                        <p>Drag to look underneath. We simulated air around this model in 2.5 cm cells, with a moving road
+                          and turning wheels.
+                          We mirrored one side and averaged the flow over time. Small gaps, cooling ducts and crosswinds
+                          are left out. For stability we treated the air as more viscous than it is on track. This is our own study, independent of the teams.</p>
+                      </details>
+                    </>
+                  )}
+                </div>
+              </div>
+            ) : studio !== "cutaway" ? (
               <TeardownBar mode={studio} car={car} clock={clock} onBuild={() => enterStudio("build")} />
             ) : (
               <>

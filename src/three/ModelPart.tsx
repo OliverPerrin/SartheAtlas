@@ -1,6 +1,7 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import * as THREE from "three";
 import type { SystemId } from "../data/systems.ts";
+import { PressureContext } from "./pressure.ts";
 import { partOf } from "./carGlb.ts";
 import type { CarMesh } from "./carGlb.ts";
 import { looks, patternFor, surfaceOf } from "./modelMaterials.ts";
@@ -81,9 +82,13 @@ export function ModelPart({
   const pieces = useMemo(() => partOf(mesh, part), [mesh, part]);
   const id = system ?? (part as SystemId);
   const { ghost } = usePartLook(id);
+  const pressure = useContext(PressureContext);
+  const mapped = ["body", "wing", "floor", "wheels"].includes(id);
   return pieces
     .filter(({ material }) => !skip?.includes(material))
     .map(({ material, geometry }) => {
+      if (mapped && pressure && (id !== "wheels" || material === "tyre"))
+        return <mesh key={`pressure-${material}`} geometry={geometry} material={pressure} castShadow receiveShadow />;
       const look = looks[material] ?? plain;
       return (
         <mesh

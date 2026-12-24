@@ -2,8 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cars } from "../src/data/cars.ts";
 import { systems, systemsFor } from "../src/data/systems.ts";
-import { Body } from "../src/three/body.ts";
-import { shapes } from "../src/three/shapes.ts";
 import {
   BUILD_STEPS,
   createBuildClock,
@@ -12,7 +10,6 @@ import {
   liveryApplied,
   packGarage,
 } from "../src/three/teardown.ts";
-import { buildStreamlines } from "../src/three/aeroField.ts";
 
 test("the build sequence installs every system exactly once, structure first and wheels last", () => {
   const listed = BUILD_STEPS.flatMap((step) => step.systems);
@@ -124,53 +121,6 @@ test("the garage layout keeps assemblies apart, on the floor and inside labelled
   // The build bay at the car's own position stays clear of laid-out parts.
   const bay = layout.zones.find((z) => z.label === "Build bay");
   for (const p of placed) assert.ok(p.z1 < bay.z0, `${p.key} clear of the bay`);
-});
-
-test("wind-tunnel paths are finite, stay off the ground and pass over the body", () => {
-  for (const car of cars) {
-    const shape = shapes[car.id];
-    const body = new Body(shape.body);
-    const lines = buildStreamlines(body, shape);
-    assert.ok(lines.length > 80, car.id);
-    const kinds = new Set(lines.map((line) => line.kind));
-    for (const kind of ["over", "side", "under", "vortex"])
-      assert.ok(kinds.has(kind), `${car.id} ${kind}`);
-    for (const line of lines) {
-      assert.ok(line.points.every(Number.isFinite));
-      for (let i = 1; i < line.time.length; i++)
-        assert.ok(line.time[i] > line.time[i - 1]);
-      for (let i = 1; i < line.points.length; i += 3)
-        assert.ok(line.points[i] > 0.01);
-      assert.ok(line.speed.every((s) => s >= 0.2 && s <= 2));
-    }
-    // A centreline stream at bumper height must clear the roof, not cut through it.
-    const roofT = shape.cockpit.roof;
-    const roofX = body.x(roofT);
-    const top = body.topAt(roofT);
-    const centre = lines.find(
-      (line) =>
-        line.kind !== "side" &&
-        line.kind !== "under" &&
-        Math.abs(line.points[2]) < 0.1 &&
-        Math.abs(line.points[1] - 0.48) < 0.01,
-    );
-    assert.ok(centre, `${car.id} centre stream`);
-    let nearest = 0;
-    for (let i = 0; i < centre.speed.length; i++)
-      if (
-        Math.abs(centre.points[i * 3] - roofX) <
-        Math.abs(centre.points[nearest * 3] - roofX)
-      )
-        nearest = i;
-    assert.ok(
-      centre.points[nearest * 3 + 1] > top,
-      `${car.id} clears the roof`,
-    );
-    assert.ok(
-      centre.speed[nearest] > 1.1,
-      `${car.id} accelerates over the roof`,
-    );
-  }
 });
 
 test("every catalogued car has a build step for each of its systems", () => {
