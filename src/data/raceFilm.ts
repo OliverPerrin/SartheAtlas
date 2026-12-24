@@ -1,3 +1,5 @@
+import { versioned } from "./files.ts";
+
 /**
  * The race in fifteen shots, start to flag: the picture behind the home page.
  * tools/film renders it. Its clock runs straight through each shot, so a time
@@ -43,14 +45,15 @@ export function filmHour(time: number) {
 }
 
 const base = `${import.meta.env?.BASE_URL ?? "/"}film/`;
+const sum = import.meta.env?.VITE_FILM_SUM;
 
 export type Frame = "wide" | "tall";
 export const shotAt = (hour: number) => shots[indexAt(hour >= 24 ? 23.9 : hour)].name;
-export const shotStill = (shot: string, frame: Frame) => `${base}${shot}-${frame}.avif`;
+export const shotStill = (shot: string, frame: Frame) => versioned(`${base}${shot}-${frame}.avif`, sum);
 /** One frame of the shot that shows this hour. */
 export const filmStill = (hour: number, frame: Frame) => shotStill(shotAt(hour), frame);
 export const filmSources = (frame: Frame) => [
-  { src: `${base}race-${frame}.av1.mp4`, type: 'video/mp4; codecs="av01.0.12M.10"' },
-  { src: `${base}race-${frame}.hevc.mp4`, type: 'video/mp4; codecs="hvc1.2.4.L150.B0"' },
-  { src: `${base}race-${frame}.mp4`, type: 'video/mp4; codecs="avc1.640028"' },
+  { src: versioned(`${base}race-${frame}.av1.mp4`, sum), type: 'video/mp4; codecs="av01.0.12M.10"' },
+  { src: versioned(`${base}race-${frame}.hevc.mp4`, sum), type: 'video/mp4; codecs="hvc1.2.4.L150.B0"' },
+  { src: versioned(`${base}race-${frame}.mp4`, sum), type: 'video/mp4; codecs="avc1.640028"' },
 ];

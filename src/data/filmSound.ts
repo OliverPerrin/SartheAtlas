@@ -1,3 +1,5 @@
+import { versioned } from "./files.ts";
+
 /**
  * The film's sound, kept apart from its picture: browsers only play sound that
  * someone asked for, and nobody else should have to load it. While it is on it
@@ -51,7 +53,7 @@ export function setFilmSound(next: boolean) {
     if (!audio) {
       audio = new Audio();
       const opus = audio.canPlayType('audio/ogg; codecs="opus"');
-      audio.src = `${base}race.${opus ? "opus" : "m4a"}`;
+      audio.src = versioned(`${base}race.${opus ? "opus" : "m4a"}`, import.meta.env?.VITE_FILM_SUM);
       audio.preload = "auto";
       audio.loop = true;
     }

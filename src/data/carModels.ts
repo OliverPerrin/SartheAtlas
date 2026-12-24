@@ -1,3 +1,5 @@
+import { versioned } from "./files.ts";
+
 /**
  * Every car has a model in public/models, authored by the Blender scripts in
  * tools/blender. `Body` stays the dimensional skeleton: wheels, internals and
@@ -10,7 +12,7 @@
 export type ModelFile = "exterior" | "lod" | "cabin" | "inside";
 
 export const modelUrl = (id: string, file: ModelFile = "exterior") =>
-  `${import.meta.env?.BASE_URL ?? "/"}models/${id}${file === "exterior" ? "" : `.${file}`}.glb.gz`;
+  versioned(`${import.meta.env?.BASE_URL ?? "/"}models/${id}${file === "exterior" ? "" : `.${file}`}.glb.gz`, import.meta.env?.VITE_MODELS_SUM);
 
 /** Where lettering goes, in metres: station from the nose and height. */
 export type Decals = {
