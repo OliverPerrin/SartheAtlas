@@ -23,6 +23,7 @@ import type { Phase } from "../data/racePhase.ts";
 import { usePitLane } from "../data/pitLane.ts";
 import { lapGaps } from "../data/lapGaps.ts";
 import { loadTwin } from "../data/twin.ts";
+import type { Ride } from "./LapDock.tsx";
 import type { MapScene, MapSceneState } from "../three/mapScene.ts";
 import type { CamMode, ColorMode, Tick } from "../three/TrackScene.tsx";
 import { createPins, settlePins, settlePlates } from "./cornerPins.ts";
@@ -52,6 +53,8 @@ type Props = {
   visible: Record<ClassName, boolean>;
   mode: ColorMode;
   cam: CamMode;
+  /** Where to follow a car from. */
+  ride?: Ride;
   cameraReset: number;
   activeCorner: string | null;
   /** Race time of the lap, shared with the scale model and the scrubber. */
@@ -131,7 +134,7 @@ export default function CircuitGeoMap(props: Props) {
   const model = useRef<MapScene | null>(null);
   const [modelStatus, setModelStatus] = useState<"loading" | "ready" | "failed">("loading");
   const modelReady = modelStatus === "ready";
-  const scene = useRef<MapSceneState>({ chasing, photo: true, speed: false, car: null, cars: [], scale: 1 });
+  const scene = useRef<MapSceneState>({ chasing, photo: true, speed: false, car: null, cars: [], scale: 1, seat: null });
   useLayoutEffect(() => {
     Object.assign(scene.current, { chasing, photo: photography, speed: props.mode === "speed" });
     map.current?.triggerRepaint();
@@ -732,6 +735,10 @@ export default function CircuitGeoMap(props: Props) {
           stage.car = { x: car.x, z: car.z, heading: car.heading };
           stage.cars = rig.standing(car, roadAt);
           for (const state of stage.cars) state.visible &&= chase || (near && stage.photo);
+          stage.seat =
+            chase && p.ride && p.ride !== "above"
+              ? { from: p.ride, who: classOrder.indexOf(p.follow), bend: car.bend, brake: car.brake, kmh: car.kmh, elapsed: car.elapsed, lap: car.lap, aside: host.current!.clientWidth > 820 ? [0.1, 0.05] : [0, p.ride === "behind" ? 0.13 : 0.08] }
+              : null;
         }
         // On a phone the panels cover the lower part of the picture.
         if (chase && host.current)
@@ -820,7 +827,8 @@ export default function CircuitGeoMap(props: Props) {
       data-pit-focused={pitFocused}
       data-chasing={chasing}
     >
-      {ready && <SkyLayer map={map} />}
+      {/* From the seat the sky is the model's own. */}
+      {ready && !(chasing && props.ride !== "above" && modelReady) && <SkyLayer map={map} />}
       <div
         className="geo-map-canvas"
         ref={host}

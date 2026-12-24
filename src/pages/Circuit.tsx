@@ -20,6 +20,7 @@ import { createLapStore } from "../data/lapStore.ts";
 import type { LapStore } from "../data/lapStore.ts";
 import ElevationProfile from "../components/ElevationProfile.tsx";
 import LapDock from "../components/LapDock.tsx";
+import type { Ride } from "../components/LapDock.tsx";
 import { droneCast } from "../components/droneRig.ts";
 
 const TrackScene = lazy(() =>
@@ -163,6 +164,9 @@ function LiveTrackMap({
   );
 }
 
+/** The links that go straight along with a car. */
+const rides = (params: URLSearchParams) => ["ride", "cockpit"].includes(params.get("view") ?? "");
+
 export default function Circuit({ params }: { params: URLSearchParams }) {
   const { track, error } = useTrack();
   const [geographic, setGeographic] = useState(params.get("view") !== "3d");
@@ -174,7 +178,9 @@ export default function Circuit({ params }: { params: URLSearchParams }) {
   // Real time: one second of lap per second on screen.
   const [timeScale, setTimeScale] = useState(1);
   const [cameraReset, setCameraReset] = useState(0);
-  const [cam, setCam] = useState<CamMode>(params.get("view") === "ride" ? "follow" : "overview");
+  const [cam, setCam] = useState<CamMode>(rides(params) ? "follow" : "overview");
+  // Along with a car: over it, right behind it or in the driver's seat.
+  const [ride, setRide] = useState<Ride>(params.get("view") === "cockpit" ? "cockpit" : "behind");
   const [follow, setFollow] = useState<ClassName>("Hypercar");
   const [corner, setCorner] = useState<string | null>(params.get("corner"));
   const [pitFocused, setPitFocused] = useState(false);
@@ -187,7 +193,8 @@ export default function Circuit({ params }: { params: URLSearchParams }) {
   if (shown !== params) {
     setShown(params);
     setGeographic(params.get("view") !== "3d");
-    setCam(params.get("view") === "ride" ? "follow" : "overview");
+    setCam(rides(params) ? "follow" : "overview");
+    if (rides(params)) setRide(params.get("view") === "cockpit" ? "cockpit" : "behind");
     setCorner(params.get("corner"));
     setPitFocused(false);
     setFocusFraction(null);
@@ -294,6 +301,7 @@ export default function Circuit({ params }: { params: URLSearchParams }) {
                 visible={visible}
                 mode={mode}
                 cam={cam}
+                ride={ride}
                 clock={clock}
                 seek={seek}
                 cameraReset={cameraReset}
@@ -387,6 +395,8 @@ export default function Circuit({ params }: { params: URLSearchParams }) {
               setCorner(null);
               setCam(chase ? "follow" : "overview");
             }}
+            ride={geographic ? ride : null}
+            onRide={setRide}
             corner={corner}
             onScrub={scrub}
           />

@@ -188,9 +188,18 @@
   .dock-corners span.tight {
     display: none;
   }
+  /* Where to ride takes its place: the lap's line is not in the picture then. */
+  .dock-tools.riding .dock-colours,
+  .dock-tools.riding .dock-along span {
+    display: none;
+  }
+  .dock-tools.riding .dock-along {
+    flex: 0 0 40px;
+    padding: 0;
+  }
 }
 @media (max-width: 480px) {
-  .dock-tools .btn svg {
+  .dock-tools:not(.riding) .btn svg {
     display: none;
   }
 }

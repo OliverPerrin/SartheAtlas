@@ -363,6 +363,9 @@ export function createDiorama(
     roadAt: (fraction: number) => roadHeight(data, fraction),
     lapUniforms: lap.uniforms,
     lapLine,
+    /** Sun or moon, and the light of the sky, as `setLight` left them. */
+    sun,
+    fill,
     /**
      * Light the model for an hour. `open` is 0 for the model in the studio and
      * 1 for the view from the road, under the sky; `focus` is what the shadows
