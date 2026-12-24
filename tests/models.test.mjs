@@ -2,9 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
+import { Vector3 } from "three";
+import { loadCarMesh } from "../src/three/carGlb.ts";
 import { cars } from "../src/data/cars.ts";
 import { Body } from "../src/three/body.ts";
 import { shapes } from "../src/three/shapes.ts";
+import { cockpitLayout } from "../src/three/cockpitLayout.ts";
+import { calloutAnchors } from "../src/three/calloutAnchors.ts";
 import { looks } from "../src/three/modelMaterials.ts";
 
 function readGlb(path) {
@@ -99,7 +103,7 @@ test("modelled internals carry every assembly, sit inside the car and name their
     const { id } = car;
     const { length, width } = new Body(shapes[id].body).spec;
     const { ".cabin": cabin, ".inside": inside } = files(id);
-    assert.deepEqual([...parts(cabin.json)].sort(), ["chassis", "cockpit"]);
+    assert.deepEqual([...parts(cabin.json)].sort(), ["chassis", "cockpit", "cockpit.wheel"]);
     const has = parts(inside.json);
     for (const part of ["engine", "engine.core", "engine.cut", "engine.cover1", "engine.intake", "engine.sump", "gearbox", "gearbox.core", "gearbox.cut", "suspension.front", "suspension.rear", "cooling", "fuel"])
       assert.ok(has.has(part), `${inside.path}: ${part}`);
@@ -117,6 +121,76 @@ test("modelled internals carry every assembly, sit inside the car and name their
           assert.ok(p.every((v, k) => v >= box.min[k] - 0.02 && v <= box.max[k] + 0.02), `${path}: ${system} "${word}" is on the model`);
         }
       assert.ok(Object.keys(marks).length > 1, `${path}: callout points`);
+    }
+  }
+});
+
+test("prototype cabins fit the inspection layout and carry only the wheel and rear screens", () => {
+  for (const car of cars.filter((c) => c.category !== "LMGT3")) {
+    const { id } = car;
+    const shape = shapes[id];
+    const body = new Body(shape.body);
+    const layout = cockpitLayout(car, body, shape);
+    const { json, kb } = readGlb(`public/models/${id}.cabin.glb.gz`);
+    assert.ok(kb < 235, `${id}: ${kb.toFixed(1)} KB cabin`);
+    const box = bounds(json, (name) => name.startsWith("cockpit/"));
+    for (const k of [0, 1, 2]) {
+      assert.ok(box.min[k] >= layout.bounds.min[k], `${id}: cockpit minimum on axis ${k}`);
+      assert.ok(box.max[k] <= layout.bounds.max[k], `${id}: cockpit maximum on axis ${k}`);
+    }
+    // One lit face on the wheel, which turns, and one for the rear camera.
+    for (const name of ["cockpit.wheel/screen", "cockpit/screen"]) {
+      const screen = json.nodes.find((n) => n.name === name);
+      const { attributes, indices } = json.meshes[screen.mesh].primitives[0];
+      assert.equal(json.accessors[indices].count, 6, `${id}: ${name} is one quad`);
+      assert.equal(json.accessors[attributes.TEXCOORD_0].count, 4);
+    }
+    const marks = json.scenes[0].extras.marks.cockpit;
+    for (const { at, match } of calloutAnchors(car, body, shape, "cockpit")) {
+      const point = marks[match[0]];
+      assert.ok(point && Math.hypot(...point.map((v, i) => v - at[i])) < 0.015,
+        `${id}: ${match[0]} callout within 15 mm of the model anchor`);
+    }
+  }
+});
+
+test("every steering wheel is a part of its own and turns about its column", () => {
+  for (const { id } of cars) {
+    const { json } = readGlb(`public/models/${id}.cabin.glb.gz`);
+    const { hub, axis } = json.scenes[0].extras.marks.steering;
+    const box = bounds(json, (name) => name.startsWith("cockpit.wheel/"));
+    // The hub lies in the middle of the wheel, and the column runs forward and down.
+    for (const k of [0, 1, 2]) assert.ok(hub[k] > box.min[k] && hub[k] < box.max[k], `${id}: hub on axis ${k}`);
+    assert.ok(Math.abs((box.min[2] + box.max[2]) / 2 - hub[2]) < 0.02, `${id}: the wheel is centred on its column`);
+    assert.ok(axis[0] > hub[0] + 0.8 && axis[1] < hub[1], `${id}: the column's direction`);
+  }
+});
+
+test("prototype screens map the two atlas regions without stretching", async () => {
+  for (const { id, category } of cars) {
+    if (category === "LMGT3") continue;
+    const file = readFileSync(`public/models/${id}.cabin.glb.gz`);
+    const url = URL.createObjectURL(new Blob([file]));
+    try {
+      const cabin = await loadCarMesh(url);
+      for (const [part, left, right] of [["cockpit.wheel", 0, 512], ["cockpit", 512, 1792]]) {
+        const { position, uv } = cabin[`${part}/screen`].attributes;
+        // Sort by UV because meshopt can reorder each quad's four corners.
+        const face = Array.from({ length: position.count }, (_, i) => ({
+          p: new Vector3().fromBufferAttribute(position, i),
+          u: uv.getX(i),
+          v: uv.getY(i),
+        }));
+        assert.equal(face.length, 4, id);
+        const [a, b, c, d] = face.sort((l, r) => l.v - r.v || l.u - r.u);
+        assert.deepEqual(face.map(({ u }) => Math.round(u * 1792)), [left, right, left, right]);
+        assert.deepEqual(face.map(({ v }) => v), [0, 0, 1, 1]);
+        assert.ok(a.p.z < b.p.z && d.p.y > b.p.y, `${id}: faces the driver upright`);
+        const ratio = a.p.distanceTo(b.p) / a.p.distanceTo(c.p);
+        assert.ok(Math.abs(ratio - (right - left) / 320) < 0.002, `${id}: screen aspect`);
+      }
+    } finally {
+      URL.revokeObjectURL(url);
     }
   }
 });

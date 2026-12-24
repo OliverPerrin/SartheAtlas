@@ -1,0 +1,155 @@
+/* The film's own graphics: type on the picture, with the class colour as the only mark. */
+.race-caption {
+  display: grid;
+  gap: 14px;
+  width: 290px;
+  color: #fff;
+  font-family: var(--wide);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.race-caption dl,
+.race-caption ol,
+.race-caption p {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.race-caption dl {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+}
+.race-caption dl div:last-child {
+  text-align: right;
+}
+.race-caption dt {
+  font: 500 12px/1 var(--wide);
+  color: rgba(255, 255, 255, 0.72);
+}
+.race-caption dd {
+  margin: 7px 0 0;
+  font: 600 30px/1 var(--display);
+  letter-spacing: -0.01em;
+}
+.race-caption dd small {
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.66);
+}
+.race-caption li {
+  display: grid;
+  grid-template-columns: 46px 1fr auto;
+  column-gap: 2px;
+  align-items: baseline;
+  padding: 9px 0 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.26);
+  font: 500 15px/1.1 var(--wide);
+}
+.race-caption li b {
+  font: 600 20px/1 var(--display);
+  padding-left: 9px;
+  box-shadow: inset 3px 0 var(--cls);
+}
+.race-caption output {
+  font: 600 20px/1 var(--display);
+}
+.race-side {
+  display: grid;
+  gap: 12px;
+}
+.film-sound {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.82);
+  font: 500 13px/1 var(--wide);
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}
+.film-sound:hover {
+  color: #fff;
+}
+.film-sound:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+/* A strip of light runs under the word while a replay is on. */
+.race-replay {
+  justify-self: start;
+  position: relative;
+  padding-bottom: 7px;
+  font: 600 15px/1 var(--wide);
+  opacity: 0;
+  transition: opacity 0.2s var(--ease);
+}
+.race-replay.on {
+  opacity: 1;
+}
+.race-replay::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0 25%, #fff 50%, transparent 75%) 0 0 / 300% 100%;
+  animation: race-replay 1.4s linear infinite;
+}
+@keyframes race-replay {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+/* Upright and small screens keep to one line. */
+@media (max-aspect-ratio: 19/20), (max-width: 900px) {
+  .race-caption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 18px;
+    width: auto;
+  }
+  .race-caption dl {
+    gap: 18px;
+  }
+  .race-caption dl div {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+  }
+  .race-caption dd {
+    margin: 0;
+    font-size: 20px;
+  }
+  .race-caption dd small,
+  .race-caption li span {
+    display: none;
+  }
+  .race-caption ol {
+    display: flex;
+    gap: 14px;
+  }
+  .race-caption li {
+    display: flex;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+  }
+  .race-replay:not(.on) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .race-replay::after {
+    animation: none;
+    background: #fff;
+  }
+}

@@ -37,6 +37,35 @@ def spring(u, hertz, damping):
     return out
 
 
+def chase(seen, step, hertz, late):
+    """What a camera operator makes of a perfect pan. `seen` holds (place, aim, lens, focus) at
+    even times. The aim hangs on a spring of `hertz` that knows most of the car's speed; the focus
+    starts wrong, comes round in half a second and then follows `late` seconds behind."""
+    way = np.array([(look - at).normalized()[:] for at, look, _, _ in seen])
+    far = np.array([(look - at).length for at, look, _, _ in seen])
+    sharp = np.array([f if isinstance(f, (int, float)) else (f - at).length for at, _, _, f in seen])
+    turn, lift = np.unwrap(np.arctan2(way[:, 1], way[:, 0])), np.arcsin(way[:, 2])
+    fine, t = 10, np.arange(len(seen))
+    many = np.arange((len(seen) - 1) * fine + 1) / fine
+    out = []
+    for q in (turn, lift):
+        goal = np.interp(many, t, q)
+        speed = run_soft(np.gradient(goal), 1.2 * fine)
+        w, dt, x, v = 2 * np.pi * hertz * step, 1 / fine, goal[0], speed[0] * fine
+        for i in range(len(goal)):
+            v += (w * w * (goal[i] - x) + 1.5 * w * (0.985 * speed[i] * fine - v)) * dt
+            x += v * dt
+            goal[i] = x
+        out.append(goal[::fine])
+    ago = np.interp(t - late / step, t, sharp)
+    ago = ago * (1 + 0.16 * np.exp(-((t * step / 0.32) ** 2)) - 0.03 * np.exp(-(((t * step - 0.62) / 0.16) ** 2)))
+    done = []
+    for (at, look, lens, _), a, e, d, f in zip(seen, *out, far, ago):
+        aim = type(look)((np.cos(a) * np.cos(e), np.sin(a) * np.cos(e), np.sin(e)))
+        done.append((at, at + aim * d, lens, float(f)))
+    return done
+
+
 class Line:
     """The driving line, and how fast each class of car is along it."""
 
@@ -80,12 +109,16 @@ class Ride:
     that changes lanes in the middle of the shot. `room` is how near the car's
     middle may come to the road's edge: less than a metre puts wheels on a kerb.
     `hubs` holds x, y, z of the front left, front right, rear left, rear right.
+    `pace` is how fast it goes, as a part of a dry lap. `whole` are the seconds of
+    the shot, when `seconds` are other moments of the same ride. `slide` is how many
+    degrees the tail steps out on a wet road, for the driver to catch.
     """
 
-    def __init__(self, line, cls, start, lane, seconds, hubs, seed=0, room=1.05):
+    def __init__(self, line, cls, start, lane, seconds, hubs, seed=0, room=1.05, pace=1.0, whole=None, slide=0.0):
         c, between = line.c, line.between
         t = np.arange(seconds[0] - 1.2, seconds[-1] + 0.3, 1 / RATE)
-        s = run_soft(line.travel(cls, start, t), 0.10 * RATE)
+        whole = seconds if whole is None else whole
+        s = run_soft(line.travel(cls, start, t * pace), 0.10 * RATE)
         v = np.gradient(s) * RATE
         pull = run_soft(np.gradient(v) * RATE, 0.05 * RATE)
 
@@ -93,7 +126,7 @@ class Ride:
         step = 0.25
         d = np.arange(s[0] - 45, s[-1] + 45, step)
         a, b = lane if isinstance(lane, tuple) else (lane, lane)
-        when = np.clip((np.interp(d, s, t) - seconds[0]) / (seconds[-1] - seconds[0]), 0, 1)
+        when = np.clip((np.interp(d, s, t) - whole[0]) / (whole[-1] - whole[0]), 0, 1)
         when = np.clip((when - 0.15) / 0.7, 0, 1)
         o = line.off(d) + a + (b - a) * when * when * (3 - 2 * when)
         e = between(c.edge, c.index(d))
@@ -110,6 +143,13 @@ class Ride:
         side = v * v * k  # sideways, positive to the left
         # Slowly round a hairpin the nose points out of the circle; at speed the tyres slip and it points in.
         turn = theta - 1.5 * k + 0.0095 * run_soft(side, 0.06 * RATE) / G
+
+        # The tail lets go a little, comes back, and lets go again; the front wheels answer it.
+        rng = np.random.default_rng(seed + 91)
+        clock = np.arange(-8, 16, 0.05)  # its own clock: the same ride asked for at other moments slides the same
+        loose = np.interp(t, clock, run_soft(rng.normal(size=len(clock)), 3.0) * np.sqrt(3.0 * 3.54))
+        slip = np.radians(slide) * (0.35 + loose) * run_soft(np.tanh(side / G * 1.6), 0.10 * RATE)
+        turn = turn + slip
 
         # Where each wheel meets the road.
         middle = between(c.side, c.index(s))
@@ -146,7 +186,7 @@ class Ride:
         gap = np.array([touch[w] - (heave - hx * pitch + hy * roll) for w, (hx, hy, _) in enumerate(hubs)])
         # A driver's hands are never quite still.
         hands = 0.0035 * run_soft(rng.normal(size=len(t)), 0.13 * RATE) * np.sqrt(0.13 * RATE * 3.54)
-        steer = long * k + 0.006 * side / G + hands
+        steer = long * k + 0.006 * side / G + hands - 1.25 * run_soft(slip, 0.02 * RATE)
 
         at = lambda q: np.interp(seconds, t, q)
         self.s, self.v, self.turn, self.pitch, self.roll = at(s), at(v), at(turn), at(pitch), at(roll)

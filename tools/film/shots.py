@@ -1,4 +1,4 @@
-"""Nine shots, from the start at 16:00 round to the flag at 16:00.
+"""Fifteen shots, from the start at 16:00 round to the flag at 16:00.
 
 `hours` are race hours; the film's clock runs straight between them. Distances
 round the lap (`s`) and across the road (`o`, right positive) are in metres.
@@ -110,8 +110,82 @@ def flag_extras(x, v):
     x.boards(-1, -330, 90, ["white", "hypercar", "lmp2", "lmgt3"])
 
 
+# ---- full spray: down to Indianapolis in the rain, a long lens on the outside of the bend
+def spray(v, k, t):
+    at = v.spot(9600, -9.5, 2.1)
+    look = v.car(0, k, -0.6, 0, 1.0)
+    far = (look - at).length
+    return at, look, min(420, max(60, far * 2.9)), far
+
+
+# ---- behind the windscreen: blind in a slower car's spray, out to the left, and on the brakes
+def screen(v, k, t):
+    """Where the race's own camera sits in this car: behind the driver's right ear, looking past the helmet.
+    cockpit.py is laid out for this place, turn and lens."""
+    return v.inside(0, k, -0.28, 0.145, 0.81), v.inside(0, k, 2.72, 0.145 - 3 * math.tan(math.radians(7.5)), 0.81), 30, 2.2
+
+
+# ---- a hand above the road out of Tertre Rouge: the car goes by at walking pace, wheel by wheel, until its own
+# water takes the picture
+def wake(v, k, t):
+    at = v.glide(0, k, mix(6.6, -6.4, 0.45 * t + 0.55 * ease(t)), mix(2.75, 2.45, t) + 0.4 * math.sin(math.pi * t), mix(0.42, 0.50, t))
+    return at, v.car(0, k, mix(0.6, -0.9, ease(t)), 0.1, mix(0.55, 0.62, t)), mix(27, 25, ease(t)), v.car(0, k, mix(2.0, -2.2, ease(t)), 0.9, 0.5)
+
+
+# ---- the replay, from above: a slide on the way out of the Dunlop chicane
+def above(v, k, t):
+    at = v.glide(0, k, mix(13, -9, ease(t)), mix(-17, -12, t), mix(24, 21, t))
+    return at, v.glide(0, k, mix(1.0, -3.0, t), 0.3, 0), mix(50, 46, ease(t)), v.car(0, k)
+
+
+def above_extras(x, v):
+    x.boards(1, 700, 1240, ["atlas", "red", "white", "blue"])
+    x.boards(-1, 700, 1240, ["white", "hypercar", "lmp2", "lmgt3"])
+
+
+# ---- night and rain: out of the dark under the lights of the pit straight
+def glow(v, k, t):
+    at = v.spot(330, 5.3, 1.55)
+    look = v.car(0, k, 0, 0, 0.9)
+    far = (look - at).length
+    return at, look, min(600, max(40, far * 3.1)), far
+
+
+def glow_extras(x, v):
+    x.masts(-1, range(-60, 620, 45), away=24.0, tall=20, power=62000)
+    x.masts(1, range(-80, 620, 45), away=3.0, power=21000)
+    x.line_gantry(0)
+    x.boards(1, -260, 560, ["atlas", "red", "atlas", "blue", "atlas", "orange"])
+    x.boards(-1, -260, 560, ["white", "hypercar", "lmp2", "lmgt3"])
+    x.panels(1, (60,))
+
+
+# ---- last light and rain: on the nose of the car behind, a red lamp to follow down the Mulsanne straight
+def tail(v, k, t):
+    at = v.inside(1, k, 0.35, 0.0, 1.26)
+    return at, v.inside(1, k, 20, 0.0, 0.75), 30, v.car(0, k, -2)
+
+
+# ---- people: full stands along the pits, marshals and a recovery truck behind the rail
+def pit_crowd(p, v, eyes, wet):
+    p.crowd(p.stands(v.circuit, eyes, 420), wet)
+
+
+def post(s, side, truck=None):
+    """A marshals' post: three of them behind the rail, and perhaps the truck."""
+    def stand(p, v, eyes, wet):
+        for along, by, kind in ((0, 0.47, "rail"), (1.5, 0.9, "watch"), (4.6, 1.1, "radio"), (-2.2, 1.0, "fold")):
+            place, turn = v.behind(s + along, side, by)
+            p.marshal(kind, place, turn + 0.25 * math.sin(along * 7), wet)
+        if truck is not None:
+            place, turn = v.behind(s + truck, side, 3.6)
+            p.truck(place, turn + math.pi / 2, wet)
+    return stand
+
+
 SHOTS = {
     "pits": {
+        "people": pit_crowd,
         "hours": (0.33, 2.2), "eyes": [160, 280, 400, 510], "road": (-250, 760), "camera": pits, "extras": pits_extras, "stop": 2.8, "aside": 0.08,
         "cars": [("ferrari-50", "Hypercar", 120, -1.9), ("toyota-8", "Hypercar", 115, 2.2), ("cadillac-12", "Hypercar", 105, -1.5),
                  ("bmw-15", "Hypercar", 99, 2.4), ("peugeot-93", "Hypercar", 88, -2.1), ("aston-009", "Hypercar", 81, 1.8),
@@ -146,10 +220,45 @@ SHOTS = {
         "cars": [("peugeot-93", "Hypercar", 1538, 0.0), ("cadillac-12", "Hypercar", 1527, 0.3), ("oreca-25", "LMP2", 1511, 0.3), ("mclaren-10", "LMGT3", 1494, -0.3)],
     },
     "flag": {
+        "people": pit_crowd,
         "hours": (19.046, 24.046), "start": 1,  # the frame at 19:00 sharp comes out at half its light
         "eyes": [-220, -110, 0, 40], "road": (-900, 260), "camera": flag, "extras": flag_extras, "stop": 5.6, "aside": 0.08, "shutter": 0.4,
         "cars": [("ferrari-50", "Hypercar", -217, 0.6), ("toyota-8", "Hypercar", -224, -1.9), ("cadillac-12", "Hypercar", -236, 1.2), ("bmw-15", "Hypercar", -243, -1.4),
                  ("oreca-25", "LMP2", -256, 0.9), ("corvette-33", "LMGT3", -264, -2.0), ("porsche-92", "LMGT3", -278, 0.4)],
+    },
+    # Rain. `pace` is how fast they go in it, `slide` how many degrees the tail steps out, `chase` how
+    # stiffly the camera follows and `late` how far its focus lags; `rain` holds the settings of wet.py.
+    "spray": {
+        "people": post(9466, -1, 17),
+        "hours": (17.6, 18.6), "eyes": [9440, 9520, 9600], "road": (9000, 9900), "camera": spray, "stop": 4, "shutter": 0.26, "aside": 0.05,
+        "pace": 0.80, "slide": 1.1, "chase": 2.3, "late": 0.10, "shake": 1.5, "rain": {"fine": [0, 1]},
+        "cars": [("ferrari-50", "Hypercar", 9432, 0.0), ("toyota-8", "Hypercar", 9406, 0.5)],
+    },
+    "screen": {
+        "hours": (18.6, 19.4), "eyes": [3420, 3560, 3700], "road": (3250, 4300), "camera": screen, "stop": 22, "shutter": 0.3, "mount": 0, "cockpit": "ferrari", "shake": 0.5,
+        "pace": 0.80, "slide": 0.8, "rain": {"fine": [1, 0]},
+        "cars": [("ferrari-50", "Hypercar", 3428, (0.4, -2.4)), ("corvette-33", "LMGT3", 3458, 1.2), ("cadillac-12", "Hypercar", 3590, 0.0)],
+    },
+    "wake": {
+        "people": post(2150, 1, -9),
+        "hours": (19.4, 20.0), "eyes": [1996, 2060, 2130, 2200, 2260], "road": (1650, 2700), "camera": wake, "ears": "along", "stop": 5.6, "shutter": 0.24,
+        "pace": 0.80, "slide": 1.8, "shake": 1.0, "rain": {"water": 1.1, "fine": [0, 1]}, "room": 0.8,
+        "cars": [("cadillac-12", "Hypercar", 1996, 0.2), ("bmw-15", "Hypercar", 1977, -1.4), ("porsche-92", "LMGT3", 2078, 0.4)],
+    },
+    "above": {
+        "hours": (20.0, 20.8), "eyes": [860, 920, 1000, 1060], "road": (560, 1450), "camera": above, "extras": above_extras, "stop": 5.6, "shutter": 0.26, "replay": True,
+        "pace": 0.80, "slide": 3.2, "shake": 1.6, "rain": {"fine": [0, 1]}, "room": 0.8,
+        "cars": [("ferrari-50", "Hypercar", 822, 0.3), ("toyota-8", "Hypercar", 812, 0.5), ("mclaren-10", "LMGT3", 862, 0.9)],
+    },
+    "glow": {
+        "people": pit_crowd,
+        "hours": (10.6, 11.6), "eyes": [80, 200, 330], "road": (-350, 700), "camera": glow, "extras": glow_extras, "stop": 2.8, "shutter": 0.34,
+        "pace": 0.80, "chase": 2.0, "late": 0.12, "shake": 1.4, "rain": {"fine": [0, 1]},
+        "cars": [("cadillac-12", "Hypercar", 78, 0.4), ("ferrari-50", "Hypercar", 50, -0.6), ("bmw-15", "Hypercar", 20, 0.9)],
+    },
+    "tail": {
+        "hours": (6.45, 6.60), "eyes": [4700, 4850, 5000], "road": (4500, 5900), "camera": tail, "stop": 4, "shutter": 0.36, "rides": 1,
+        "pace": 0.80, "slide": 0.6, "shake": 1.0, "rain": {"water": 0.75, "fine": [0, 1]}, "cars": [("ferrari-50", "Hypercar", 4720, -0.9), ("bmw-15", "Hypercar", 4707.5, 0.6), ("corvette-33", "LMGT3", 4800, 1.6)],
     },
 }
 for name, shot in SHOTS.items():

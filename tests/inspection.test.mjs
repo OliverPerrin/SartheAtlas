@@ -37,6 +37,7 @@ test("inspection cameras follow the same staged weights as the parts for every c
         );
         assert.ok(frame.fov > 30 && frame.fov < 90);
         if (preset === "cockpit") {
+          if (layout.prototype) assert.ok(close(frame.position[2], layout.z));
           assert.ok(Math.abs(frame.target[0] - layout.wheel[0]) < 0.2);
           assert.ok(Math.abs(frame.target[1] - layout.wheel[1] - cabinRise) < 0.1);
           assert.ok(Math.abs(frame.target[2] - layout.wheel[2]) < 0.2);
@@ -52,7 +53,7 @@ test("inspection cameras follow the same staged weights as the parts for every c
         } else if (preset === "pedals") {
           assert.ok(close(frame.target[0], layout.pedals[0] + 0.06));
           assert.ok(close(frame.target[1], layout.pedals[1] + 0.06 + cabinRise));
-          assert.ok(close(frame.target[2], layout.z));
+          assert.ok(close(frame.target[2], layout.pedals[2]));
           assert.ok(
             frame.position[0] > layout.wheel[0] &&
               frame.position[1] < layout.wheel[1] + cabinRise,

@@ -74,6 +74,7 @@ LOOKS = {
     "fabric": ((0.02, 0.02, 0.022), 0.0, 0.95, {}),
     "belt": ((0.55, 0.05, 0.03), 0.0, 0.8, {}),
     "screen": ((0.02, 0.05, 0.08), 0.0, 0.2, {"emit": (0.1, 0.3, 0.45), "power": 0.6}),
+    "repeater": ((0.06, 0.05, 0.015), 0.0, 0.2, {"emit": (0.8, 0.6, 0.12), "power": 0.15}),
     "cage": ((0.55, 0.56, 0.57), 0.0, 0.4, {}),
     "ground": ((0.07, 0.07, 0.075), 0.0, 0.6, {}),
 }
@@ -127,7 +128,7 @@ def objects(groups):
     return out
 
 
-NO_AO = {"glass", "lens", "lamp_front", "lamp_rear", "amber", "screen", "number", "led_green", "led_red", "led_blue"}
+NO_AO = {"glass", "lens", "lamp_front", "lamp_rear", "amber", "screen", "repeater", "number", "led_green", "led_red", "led_blue"}
 
 
 def bake_all(groups):
@@ -146,7 +147,7 @@ def bake_inside(groups):
     lots = {}
     for key in groups:
         part = key[0]
-        lot = "cabin" if part in ("chassis", "cockpit") else "drive" if part.split(".")[0] in ("engine", "gearbox") and not part.endswith((".core", ".cut")) else part
+        lot = "cabin" if part.split(".")[0] in ("chassis", "cockpit") else "drive" if part.split(".")[0] in ("engine", "gearbox") and not part.endswith((".core", ".cut")) else part
         lots.setdefault(lot, {})[key] = groups[key]
     for lot, some in lots.items():
         bake_ao(some, distance=0.3 if lot == "cabin" else 0.14, samples=16, ground=False, floor=0.22)

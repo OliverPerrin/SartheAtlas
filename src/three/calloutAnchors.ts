@@ -92,13 +92,15 @@ export function calloutAnchors(
         : l.gearboxX +
           (l.gearboxTransverse ? 0.27 : l.gearboxLength / 2 + 0.025);
       const motorY = front ? 0.31 : l.engineY;
-      const batteryX = body.x(shape.cockpit.to) + 0.35;
+      const batteryX = cockpitLayout(car, body, shape).seatX - 0.08;
       return [
         a(["motor-generator", "mgu"], [motorX, motorY + 0.08, 0.1]),
-        a("battery", [batteryX, 0.22, 0.12]),
-        a("inverter", [front ? motorX - 0.22 : batteryX - 0.15, 0.26, 0.08]),
-        a("high-voltage", [(batteryX + motorX) / 2, 0.22, 0.06]),
-        a("control unit", [batteryX + 0.11, 0.27, -0.02]),
+        a("battery", [batteryX, 0.31, 0.268]),
+        a("inverter", front
+          ? [motorX + 0.235, 0.32, 0]
+          : [batteryX - 0.06, 0.42, 0.268]),
+        a("high-voltage", [batteryX + 0.19, 0.33, 0.268]),
+        a("control unit", [batteryX - 0.08, front ? 0.35 : 0.42, 0.268]),
       ];
     }
     case "cooling": {
@@ -165,6 +167,16 @@ export function calloutAnchors(
     }
     case "cockpit": {
       const c = cockpitLayout(car, body, shape);
+      if (c.prototype) {
+        const [x, y, z] = c.wheel;
+        return [
+          a("seat", [c.seatX - 0.138, 0.507, z + (car.category === "LMP2" ? 0.16 : 0.18)]),
+          a("harness", [c.seatX - 0.179, 0.516, z + 0.066]),
+          a("wheel", [x - 0.003, y + 0.036, z + 0.13]),
+          a("pedal box", [c.pedals[0] - 0.01, c.pedals[1] + 0.152, c.pedals[2] + 0.076]),
+          a("display", [x - 0.008, y + 0.04, z]),
+        ];
+      }
       // Surface points rather than part centres, so leaders start on visible
       // upholstery, rim, pedal face and instrument face.
       return [

@@ -25,11 +25,14 @@ test("prototype and GT cabins keep a recognisably different layout on every car"
       assert.ok(width > 1.2, "GT cabin has a wider door-to-door surround");
       assert.ok(layout.bounds.min[2] < -0.6);
     } else {
-      // Prototype cockpits are a narrow central single-seat tub.
-      assert.ok(Math.abs(layout.z) < 0.1);
+      // Driver to the left, feet angled into the tapered nose.
+      assert.ok(layout.z >= -0.2 && layout.z <= -0.17);
+      assert.equal(layout.wheel[2], layout.z);
+      assert.equal(layout.seat[2], layout.z);
+      assert.ok(layout.pedals[2] >= -0.09 && layout.pedals[2] <= -0.06);
       assert.ok(layout.floor <= 0.12);
       const width = layout.bounds.max[2] - layout.bounds.min[2];
-      assert.ok(width < 0.72, "prototype tub stays narrow");
+      assert.ok(width < 0.8, "seat and electronics fit a narrow prototype tub");
     }
   }
 });

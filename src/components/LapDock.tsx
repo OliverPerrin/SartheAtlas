@@ -11,6 +11,13 @@ import { namedCorners } from "./TrackMap.tsx";
 import { speedColour } from "./speedColour.ts";
 import "./LapDock.css";
 
+/** Where a followed car is seen from: a helicopter, a camera towed behind it, or its driver's seat. */
+export type Ride = "above" | "behind" | "cockpit";
+const RIDES: [Ride, string][] = [
+  ["above", "Above"],
+  ["behind", "Behind"],
+  ["cockpit", "Cockpit"],
+];
 const STEPS = 420;
 const TOP = 345; // km/h at the top of the trace
 
@@ -30,6 +37,8 @@ export default function LapDock({
   onTimeScale,
   chasing,
   onChase,
+  ride,
+  onRide,
   corner,
   onScrub,
 }: {
@@ -44,6 +53,9 @@ export default function LapDock({
   onTimeScale: (scale: number) => void;
   chasing: boolean;
   onChase: (chase: boolean) => void;
+  /** Where the ride is seen from; null where there is only one way. */
+  ride: Ride | null;
+  onRide: (ride: Ride) => void;
   corner: string | null;
   onScrub: (fraction: number) => void;
 }) {
@@ -175,7 +187,7 @@ export default function LapDock({
           </span>
         )}
       </div>
-      <div className="dock-tools">
+      <div className={`dock-tools${chasing && ride ? " riding" : ""}`}>
         <div className="seg small" role="group" aria-label="Playback speed">
           {[1, 4, 16].map((scale) => (
             <button
@@ -188,12 +200,21 @@ export default function LapDock({
             </button>
           ))}
         </div>
-        <button className="btn small" aria-pressed={mode === "speed"} onClick={() => onMode(mode === "speed" ? "sections" : "speed")}>
+        <button className="btn small dock-colours" aria-pressed={mode === "speed"} onClick={() => onMode(mode === "speed" ? "sections" : "speed")}>
           <Gauge size={16} /> <span>Speed colours</span>
         </button>
-        <button className="btn small" aria-pressed={chasing} onClick={() => onChase(!chasing)}>
+        <button className="btn small dock-along" aria-label="Ride along" aria-pressed={chasing} onClick={() => onChase(!chasing)}>
           <Video size={16} /> <span>Ride along</span>
         </button>
+        {chasing && ride && (
+          <div className="seg small dock-ride" role="group" aria-label="Where to ride">
+            {RIDES.map(([id, name]) => (
+              <button key={id} aria-pressed={ride === id} onClick={() => onRide(id)}>
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CSSProperties } from "react";
-import { ArrowRight, Box, Map as MapIcon, Search, Video } from "lucide-react";
+import { ArrowRight, Box, CircleGauge, Map as MapIcon, Search, Video } from "lucide-react";
 import { carById, cars, classInfo, classOrder } from "../data/cars.ts";
 import type { Car, ClassName } from "../data/cars.ts";
 import { outline } from "../data/circuitOutline.ts";
@@ -26,6 +26,7 @@ const views = [
   { view: undefined, Icon: MapIcon, name: "Aerial map", text: "The whole lap on aerial photography" },
   { view: "3d", Icon: Box, name: "Scale model", text: "Terrain, woods and buildings in 3D" },
   { view: "ride", Icon: Video, name: "Ride along", text: "Follow a car for one lap" },
+  { view: "cockpit", Icon: CircleGauge, name: "Driver's seat", text: "The same lap from inside the car" },
 ];
 
 function FieldMenu() {

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { buildTrack, pointAt } from "../src/data/trackGeo.ts";
+import { createDroneRig } from "../src/components/droneRig.ts";
 import {
   LINE_BAND,
   brakeAt,
@@ -152,4 +153,27 @@ test("time and distance agree, and braking shows where it should", () => {
   for (let m = 3750; m < 4050; m += 10)
     hardest = Math.max(hardest, brakeAt(hyper, m / track.length));
   assert.ok(hardest > 0.7, `peak brake signal ${hardest.toFixed(2)}`);
+});
+
+test("the driver's seat view steers the way the road goes", () => {
+  const rig = createDroneRig(track, { Hypercar: 0, LMP2: 0, LMGT3: 0 });
+  const at = (name) => {
+    const corner = track.corners.find((c) => c.name === name);
+    // The sharpest point of the corner, as the seat view gets it. The map marks
+    // a corner up to 150 m past its bend.
+    let most = 0;
+    for (let m = -160; m <= 10; m += 5) {
+      const { bend } = rig.place(rig.timeAt("Hypercar", corner.fraction + m / track.length), "Hypercar");
+      if (Math.abs(bend) > Math.abs(most)) most = bend;
+    }
+    return [most, corner.direction];
+  };
+  for (const name of ["Tertre Rouge", "Mulsanne", "Arnage"]) {
+    const [bend, direction] = at(name);
+    assert.equal(bend > 0 ? "right" : "left", direction, name);
+    assert.ok(Math.abs(bend) > 1 / 250 && Math.abs(bend) < 1 / 8, `${name}: radius ${(1 / Math.abs(bend)).toFixed(0)} m`);
+  }
+  // On the long straight the wheel stays still.
+  const { bend } = rig.place(rig.timeAt("Hypercar", 0.36), "Hypercar");
+  assert.ok(Math.abs(bend) < 1 / 1500, `straight: ${bend}`);
 });

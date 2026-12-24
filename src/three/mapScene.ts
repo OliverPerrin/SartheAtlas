@@ -12,6 +12,7 @@ import type { TwinData } from "../data/twin.ts";
 import { createDiorama } from "./diorama.ts";
 import { createLightCars } from "./lightCars.ts";
 import type { DroneCarState } from "./lightCars.ts";
+import type { Onboard, SeatState } from "./onboard.ts";
 
 /**
  * The scanned circuit and the cars, drawn by three.js inside the aerial map's
@@ -30,6 +31,8 @@ export type MapSceneState = {
   cars: DroneCarState[];
   /** How much over life size the cars are drawn. */
   scale: number;
+  /** Close to one of the cars, by its place in `cars`: in its cockpit or right behind it. */
+  seat: (Omit<SeatState, "x" | "y" | "z" | "heading" | "pitch"> & { who: number }) | null;
 };
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -82,6 +85,22 @@ export function createMapScene(options: {
 
   const camera = new THREE.Camera();
   camera.matrixAutoUpdate = false;
+  const lens = new THREE.PerspectiveCamera(56, 1, 0.4, 14000);
+  let onboard: { who: number; view: Onboard | null } | null = null;
+  const lap = track.points.filter((_, i) => i % 6 === 0);
+  /** The view from a car's seat, fetched when it is first asked for. */
+  function seatOf(who: number) {
+    if (onboard?.who !== who) {
+      onboard?.view?.dispose();
+      const mine: { who: number; view: Onboard | null } = (onboard = { who, view: null });
+      void import("./onboard.ts").then(({ createOnboard }) => {
+        if (onboard !== mine) return;
+        const { car, entry } = options.cast[who];
+        mine.view = createOnboard(car, entry, light, lap, repaint);
+      });
+    }
+    return onboard?.view?.ready ? onboard.view : null;
+  }
   let renderer: THREE.WebGLRenderer | null = null;
   let last = 0,
     lit = "",
@@ -177,7 +196,7 @@ export function createMapScene(options: {
       const now = performance.now();
       const step = last ? Math.min(0.1, (now - last) / 1000) : 0.016;
       last = now;
-      const { chasing, photo, speed, car, cars: around3, scale } = state();
+      const { chasing, photo, speed, car, cars: around3, scale, seat } = state();
       const race = raceHour();
 
       // The map's plane is level with the ground at the middle of the picture,
@@ -217,6 +236,30 @@ export function createMapScene(options: {
       camera.projectionMatrix.copy(whole);
       camera.projectionMatrixInverse.copy(whole).invert();
 
+      // Close to a car the picture has a camera of its own; the map only keeps up behind it.
+      const mine = seat && chasing ? around3[seat.who] : null;
+      const cabin = mine ? seatOf(seat!.who) : null;
+      if (cabin && mine) {
+        cabin.enter(seat!.from, scene);
+        cabin.place(
+          { ...seat!, x: mine.x, y: mine.y ?? 0, z: mine.z, heading: mine.heading, pitch: mine.pitch ?? 0 },
+          step,
+          gl.drawingBufferWidth / gl.drawingBufferHeight,
+          around3,
+          seat!.who,
+        );
+        lens.fov = cabin.camera.fov;
+        lens.aspect = cabin.camera.aspect;
+        lens.setViewOffset(lens.aspect, 1, seat!.aside[0] * lens.aspect, seat!.aside[1], lens.aspect, 1);
+        lens.updateProjectionMatrix();
+        eye.copy(cabin.camera.position);
+        camera.matrixWorld.copy(cabin.camera.matrixWorld);
+        camera.matrix.copy(camera.matrixWorld);
+        camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+        camera.projectionMatrix.copy(lens.projectionMatrix);
+        camera.projectionMatrixInverse.copy(lens.projectionMatrixInverse);
+        mine.visible = false;
+      } else onboard?.view?.leave();
       const { twin, lapLine, lapUniforms: u } = diorama;
       const fading = twin.update(eye, step, chasing ? 4200 : undefined, !chasing && photo);
       twin.ground.visible = twin.road.visible = photo;
@@ -250,7 +293,7 @@ export function createMapScene(options: {
       }
 
       back.copy(eye).sub(car ? scratch.set(car.x, level, car.z) : scratch.set(cx, level, cz)).normalize();
-      cars.update(step, phaseOf(race), around3, scale, back);
+      cars.update(step, phaseOf(race), around3, cabin ? 1 : scale, back);
       cars.showBeams(!chasing);
       diorama.aimLamps(
         car?.x ?? 0,
@@ -265,8 +308,17 @@ export function createMapScene(options: {
       // its own; three knows of neither.
       gl.depthRange(0, 1);
       renderer.setViewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+      if (cabin) {
+        cabin.light(renderer, diorama.sun, diorama.fill, darkness(race), race.toFixed(1));
+        cabin.behind(renderer, scene, diorama.fog.color);
+        cabin.shadow(renderer, diorama.sun);
+      }
       renderer.clearDepth();
       renderer.render(scene, camera);
+      if (cabin) {
+        renderer.clearDepth();
+        cabin.draw(renderer);
+      }
       renderer.resetState();
       if (settling || fading || (u.uSpeed.value !== want)) repaint();
     },
@@ -275,6 +327,8 @@ export function createMapScene(options: {
     },
     dispose() {
       stop();
+      onboard?.view?.dispose();
+      onboard = null;
       cars.dispose();
       diorama.dispose();
       // The WebGL context belongs to the map; only release three's state.

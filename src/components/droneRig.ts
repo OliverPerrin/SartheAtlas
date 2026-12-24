@@ -75,6 +75,10 @@ export type DroneFrame = {
   longitude: number;
   latitude: number;
   heading: number;
+  /** How its path bends there, 1/m, positive to the right. */
+  bend: number;
+  /** 0 to 1: how hard it is braking. */
+  brake: number;
 };
 
 /** A camera over the lap: the point it looks at, metres from the track origin, and from where. */
@@ -110,6 +114,12 @@ export function createDroneRig(
     const here = lineAt(track, fraction);
     const ahead = lineAt(track, fraction + metres / track.length);
     return 90 + deg(Math.atan2(ahead.z - here.z, ahead.x - here.x));
+  };
+
+  const bendAt = (fraction: number) => {
+    const step = 7 / track.length;
+    const turn = lineAt(track, fraction + step).heading - lineAt(track, fraction - step).heading;
+    return Math.atan2(Math.sin(turn), Math.cos(turn)) / 14;
   };
 
   return {
@@ -162,6 +172,8 @@ export function createDroneRig(
         longitude: car.longitude,
         latitude: car.latitude,
         heading: car.heading,
+        bend: bendAt(fraction),
+        brake: brakeAt(model, fraction),
       };
     },
     /**

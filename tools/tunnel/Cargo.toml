@@ -1,0 +1,13 @@
+[package]
+name = "tunnel"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Offline flow study for the modelled cars"
+
+[dependencies]
+rayon = "1"
+flate2 = "1"
+
+[profile.release]
+codegen-units = 1

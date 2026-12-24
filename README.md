@@ -58,7 +58,7 @@ The catalogue is a dated provisional snapshot, not a live entry list. Keep sourc
 - Teardown studio, linkable with `view=garage`, `view=build` or `view=tunnel`:
   - **Laid out** puts every mounted assembly in primer on a taped pit-garage floor, grouped and labelled by system.
   - **Build** plays a scrubbable nine-step assembly in build order (structure → corners → powertrain → energy → cooling → driver station → bodywork → wing → wheels) into an empty bay, with a caption per step; the livery goes on with the panels.
-  - **Wind tunnel** draws speed-coloured streamlines and particles around each car's shape: over the roof, past the flanks, through the underfloor and diffuser, over the wing and off its tips. It is a geometric illustration, not CFD, and becomes static when reduced motion is requested.
+  - **Wind tunnel** shows smoke following the time-averaged flow and a pressure map on the body. Each study is [computed offline from the exterior mesh](tools/tunnel/README.md). The coarse grid and simplified geometry limit the results to qualitative comparisons. The smoke holds still when reduced motion is requested.
 - Open housings cuts the engine and gearbox castings in half to show pistons, rods, crank, cams, valves, water jackets, shafts and gear pairs. Internal dimensions, ratios and timing are illustrative.
 - Team-inspired colour studies and Ferrari number / palette options.
 - 18 attributed creator-hosted exteriors on Sketchfab as a second view for comparison, with explicit year and variant caveats.
@@ -83,7 +83,7 @@ The circuit is built from IGN's LiDAR HD scan and aerial photographs: ground, ro
 
 ## Experience and rendering
 
-- A race film on the home page: nine shots of the site's own cars at real places on the scanned circuit, from the start to the flag, rendered in Blender (`tools/film`). It plays round and round and carries the site's clock with it; dragging the clock winds the film. The same clock lights the map, the scale model and the cars.
+- A race film on the home page: fifteen shots of the site's own cars at real places on the scanned circuit, from the start to the flag, in the dry and in the rain, rendered in Blender (`tools/film`), with the race's own captions and, for those who turn it on, its sound. It plays round and round and carries the site's clock with it; dragging the clock winds the film. The same clock lights the map, the scale model and the cars.
 - Aerial lap: a chase camera over IGN imagery follows the site's own cars drawn inside the map at real speed from the start line, with brake lights, headlight beams and a lit circuit after dark.
 - One interface system across every page: pictures and type first, plain controls, Saira and Geist, and red, blue and orange kept for the three classes.
 - All 18 cars are written as Python and built headless in Blender (`tools/blender`, `npm run models:build`): a smooth body with real openings cut through it, a cabin, and a full set of parts underneath. Each car ships as four compressed meshes, so opening a page loads the exterior and cabin (about 0.6 MB) and the rest (about 0.9 MB) arrives when the car is first opened up.

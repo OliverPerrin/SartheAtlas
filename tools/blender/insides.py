@@ -13,15 +13,85 @@ from kit.engine import Engine, part
 
 CARS = {
     # Hypercars and LMP2
-    "ferrari": {"engine": dict(bore=0.088, stroke=0.082, turbo="valley", cover="heads", wrap="goldfoil", gap=0.02), "cabin": dict(belt="red")},
-    "toyota": {"engine": dict(bore=0.095, stroke=0.082, turbo="outboard", cover="anodised_black", wrap="goldfoil", sleeve="silicone_blue"), "suspension": dict(damper="alloy")},
-    "aston": {"engine": dict(bore=0.102, stroke=0.0663, gap=0.012, cover="magnesium", mouth="up"), "suspension": dict(damper="alloy")},
-    "cadillac": {"engine": dict(bore=0.10425, stroke=0.080, gap=0.0075, cover="anodised_black", mouth="up")},
-    "bmw": {"engine": dict(bore=0.093, stroke=0.0736, gap=0.009, turbo="outboard", cover="magnesium", sleeve="silicone_blue")},
-    "genesis": {"engine": dict(bore=0.083, stroke=0.0739, gap=0.013, turbo="outboard", cover="anodised_black", wrap="foil")},
-    "alpine": {"engine": dict(bore=0.095, stroke=0.080, turbo="single", cover="magnesium", wrap="goldfoil", sleeve="silicone_blue")},
-    "peugeot": {"engine": dict(bore=0.084, stroke=0.0782, gap=0.018, turbo="outboard", cover="anodised_black", wrap="goldfoil")},
-    "oreca": {"engine": dict(bore=0.093, stroke=0.077, cover="magnesium", mouth="up"), "cooling": dict(rad_h=0.32, rad_y=0.295), "cabin": dict(tub=0.425)},
+    "ferrari": {
+        "engine": dict(bore=0.088, stroke=0.082, turbo="valley", cover="heads", wrap="goldfoil", gap=0.02),
+        "cabin": dict(
+            controls="diamond", aux=True, console=0.565, trim_edge="yellow",
+        ),
+    },
+    "toyota": {
+        "engine": dict(bore=0.095, stroke=0.082, turbo="outboard", cover="anodised_black", wrap="goldfoil", sleeve="silicone_blue"),
+        "suspension": dict(damper="alloy"),
+        "cabin": dict(
+            controls="solid", console=0.577, rise=0.05, trim_edge="titanium", panel="anodised_black",
+            keys=("red", "white", "blue", "green", "yellow", "red"),
+            bank=("yellow", "green", "white"),
+            dials=("red", "blue", "yellow"),
+        ),
+    },
+    "aston": {
+        "engine": dict(bore=0.102, stroke=0.0663, gap=0.012, cover="magnesium", mouth="up"),
+        "suspension": dict(damper="alloy"),
+        "cabin": dict(
+            controls="row", console=0.49, rise=0.065, rake=20,
+            bank=("blue", "white", "green"),
+            keys=("blue", "green", "white", "blue", "red", "yellow"),
+            dials=("anodised_blue", "white", "red"),
+        ),
+    },
+    "cadillac": {
+        "engine": dict(bore=0.10425, stroke=0.080, gap=0.0075, cover="anodised_black", mouth="up"),
+        "cabin": dict(
+            controls="rings", console=0.561, rise=0.105, pod=True, panel="anodised_black",
+            bank=("red", "white", "green"),
+            keys=("blue", "red", "yellow", "white", "green", "blue"),
+            dials=("red", "yellow", "blue"),
+        ),
+    },
+    "bmw": {
+        "engine": dict(bore=0.093, stroke=0.0736, gap=0.009, turbo="outboard", cover="magnesium", sleeve="silicone_blue"),
+        "cabin": dict(
+            controls="rings", head_drop=0.03, console=0.542, rise=0.06, pod=True,
+            keys=("red", "green", "orange", "blue", "yellow", "white"),
+            bank=("blue", "red", "white"),
+            dials=("blue", "green", "red"),
+        ),
+    },
+    "genesis": {
+        "engine": dict(bore=0.083, stroke=0.0739, gap=0.013, turbo="outboard", cover="anodised_black", wrap="foil"),
+        "cabin": dict(
+            controls="row", console=0.532, rise=0.072,
+            bank=("white", "orange", "blue"),
+            dials=("orange", "white", "blue"),
+        ),
+    },
+    "alpine": {
+        "engine": dict(bore=0.095, stroke=0.080, turbo="single", cover="magnesium", wrap="goldfoil", sleeve="silicone_blue"),
+        "cabin": dict(
+            controls="rings", console=0.58, rise=0.122, pod=True, trim_edge="rim_dark",
+            keys=("blue", "white", "blue", "green", "white", "blue", "yellow", "blue", "white", "blue", "green", "green"),
+            bank=("blue", "white", "yellow"),
+            dials=("white", "blue", "green"),
+        ),
+    },
+    "peugeot": {
+        "engine": dict(bore=0.084, stroke=0.0782, gap=0.018, turbo="outboard", cover="anodised_black", wrap="goldfoil"),
+        "cabin": dict(
+            controls="row", console=0.524, rise=0.055, pod=True, rake=15,
+            keys=("yellow", "blue", "white", "blue", "green", "white"),
+            bank=("white", "blue", "green"),
+            dials=("yellow", "blue", "white"),
+        ),
+    },
+    "oreca": {
+        "engine": dict(bore=0.093, stroke=0.077, cover="magnesium", mouth="up"),
+        "cooling": dict(rad_h=0.32, rad_y=0.295),
+        "cabin": dict(
+            tub=0.425, head_drop=0.074, controls="solid", console=0.51, rise=0.108, panel="plastic",
+            keys=("red", "green", "yellow", "blue", "white", "green"),
+            dials=("yellow", "red", "blue"),
+        ),
+    },
     # LMGT3
     "porsche": {"engine": dict(bore=0.1045, stroke=0.0815, cover="anodised_black", header="titanium")},
     "296": {"engine": dict(bore=0.088, stroke=0.082, turbo="valley", cover="heads", wrap="goldfoil", gap=0.02)},
@@ -126,7 +196,7 @@ def _springs(lay, front):
     return out
 
 
-CABIN = ("chassis", "cockpit")
+CABIN = ("chassis", "cockpit", "cockpit.wheel", "steering")
 
 
 def split(groups):
